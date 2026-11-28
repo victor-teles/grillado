@@ -93,7 +93,11 @@ function restMeta(r: FoundRow, branch: string | undefined) {
       </Drop>,
     );
   segs.push(r.status === "in_progress" ? ago(r.date) : day(r.date));
-  if (r.kind === "plan") segs.push(plural(r.decisions, "decision"));
+  // A plan says what it holds: its decisions, else its to-dos; "0 decisions" said nothing useful.
+  if (r.kind === "plan") {
+    if (r.decisions || !r.todos) segs.push(r.decisions ? plural(r.decisions, "decision") : "no decisions yet");
+    else segs.push(plural(r.todos, "to-do"));
+  }
   else if (r.importable === "agent") segs.push(`${plural(r.answers ?? 0, "answer")} to turn into decisions`);
   else segs.push(`${r.questions} ${r.questions === 1 ? "question" : "questions"} answered`);
   return segs;
@@ -495,7 +499,7 @@ export function Found({ agent, initial, onOpen, onImported, onSettled }: { agent
 
   return (
     <div className="fmount" ref={mount} data-testid="found">
-      <section className="found" aria-labelledby="found-title" aria-busy={skeleton || undefined}>
+      <section className="found" aria-labelledby="found-title" aria-describedby="found-sub" aria-busy={skeleton || undefined}>
         <div className="fh">
           <h2 id="found-title">Found in this project</h2>
           {on.project ? (
@@ -518,6 +522,10 @@ export function Found({ agent, initial, onOpen, onImported, onSettled }: { agent
             </button>
           )}
         </div>
+        {/* What these rows are, and what Import does: the header alone left both to guess. */}
+        <p className="fsub" id="found-sub">
+          Plans and planning sessions from your coding agents. Import one to keep working on it here.
+        </p>
         <ul>
           {skeleton
             ? [0, 1, 2].map((i) => (

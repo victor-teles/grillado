@@ -99,7 +99,7 @@ const m = await mcpClient();
 try {
   const c = m.client;
   const { tools } = await c.listTools();
-  check("seven tools", JSON.stringify(tools.map((t) => t.name).sort()) === JSON.stringify(["add_comment", "get_decisions", "get_plan", "import_source", "list_plans", "list_project_sources", "start_plan"]));
+  check("thirteen tools: seven for plans, six for building from one", JSON.stringify(tools.map((t) => t.name).sort()) === JSON.stringify(["add_comment", "build_ask", "build_done", "build_next", "build_start", "build_wait", "build_withdraw", "get_decisions", "get_plan", "import_source", "list_plans", "list_project_sources", "start_plan"]));
   check("no banned words in tool or server descriptions", !/grill-me|grilling|pocock/i.test(JSON.stringify(tools)));
   check("no create_issues tool (v1.3 item 2: the browser's confirm only)", !tools.some((t) => /issue/.test(t.name)));
   check("list_plans with no plans says so", /No plans yet/.test(textOf(await call(c, "list_plans"))));

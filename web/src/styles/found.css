@@ -16,6 +16,7 @@
 .fh .sp{flex:1}
 .fh .look{margin-right:-10px}
 .fh .busy{color:var(--muted-foreground);white-space:nowrap}
+.fsub{margin:0 0 6px;font-size:var(--t-meta);line-height:16px;color:var(--subtle-foreground);max-width:56ch}
 .found ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .found li:focus{outline:0}
 .frow{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 10px;margin:0 -10px;border-radius:9px;color:inherit;text-decoration:none;width:calc(100% + 20px);box-sizing:border-box}

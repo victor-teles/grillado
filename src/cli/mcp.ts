@@ -313,8 +313,8 @@ export function createMcpServer(
     }),
     { title: "Grillado plan", description: "One plan's Markdown (a draft while its interview isn't finished)", mimeType: "text/markdown" },
     async (uri, { id }) => {
-      const s = loadPlan(store, String(id));
-      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: markdownOf(store, s) }] };
+      // The same text as get_plan: the plan with its build steps and log, as in the file.
+      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: getPlan(store, String(id)).markdown }] };
     },
   );
 

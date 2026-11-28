@@ -360,7 +360,9 @@ try {
   await shot(page, "plan");
   const sessionDir = path.join(e.GRILLADO_HOME, "sessions", sessionId);
   const planFile = path.join(e.HOME, "docs", "plans", `grillado-plan-${sessionId}.md`);
-  const plan = existsSync(planFile) ? readFileSync(planFile, "utf8") : "";
+  // The plan's text: the file without the build steps and log Grillado keeps at its end (plan-to-build loop).
+  const planText = (t) => (t.includes("\n<!-- grillado:build -->") ? t.slice(0, t.indexOf("\n<!-- grillado:build -->")) : t);
+  const plan = existsSync(planFile) ? planText(readFileSync(planFile, "utf8")) : "";
   check("plan.md saved", plan.length > 0, planFile);
   check(
     "plan.md has a decision block for every answer (AC16)",
@@ -416,7 +418,7 @@ try {
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "Decisions", level: 1 }).waitFor();
   check("Decisions tab lists every answer by round", (await page.locator(".drow").count()) === 3 && (await page.getByRole("heading", { name: "Round 2" }).count()) === 1);
-  check("Decisions is a page tab next to Document", (await page.getByRole("tablist").getByRole("tab").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === "Document|Decisions 3", (await page.getByRole("tablist").getByRole("tab").allTextContents()).join("|"));
+  check("Decisions is a page tab next to Document", (await page.getByRole("tablist").getByRole("tab").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === "Document|Decisions 3|Build 0/3", (await page.getByRole("tablist").getByRole("tab").allTextContents()).join("|"));
   // Roving rows: ↓ moves, Enter shows in plan (checked below via the button).
   await page.locator(".drow").first().focus();
   await page.keyboard.press("ArrowDown");
@@ -441,7 +443,7 @@ try {
 
   // ---- v1.1 plan editor: rich/raw toggle, autosave to plan.md, Mermaid, list markers.
   const axeIds = (r) => r.violations.map((v) => `${v.id}:${v.nodes.length}@${v.nodes[0]?.target} ${v.nodes[0]?.any?.[0]?.message?.slice(0, 120) ?? ""}`).join(",");
-  const onDisk = () => readFileSync(planFile, "utf8");
+  const onDisk = () => planText(readFileSync(planFile, "utf8"));
   const waitDisk = async (pred, ms = 5000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {

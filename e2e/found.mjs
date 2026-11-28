@@ -181,7 +181,7 @@ const phoneAudit = () => {
   const statusFits = !slotText || slotText.getBoundingClientRect().bottom <= slot.getBoundingClientRect().bottom + 0.5;
   return { controls: ctl.length, overlaps, misses, meta, statusFits };
 };
-const COUNT = /(\d+ decisions?|\d+ questions? answered|\d+ answers? to turn into decisions)$/;
+const COUNT = /(\d+ decisions?|\d+ to-dos?|no decisions yet|\d+ questions? answered|\d+ answers? to turn into decisions)$/;
 
 /** A phone control's tap target: its box, and whether a tap at its top and bottom edges lands on it. */
 const hit = (loc) =>
@@ -448,6 +448,9 @@ try {
     await found(pg).getByRole("button", { name: /^Show \d+ more$/ }).click();
     const meta = async (title) => seen(rowOf(pg, title).locator(".meta"));
     check(`${theme} §2 structured session: "Claude Code session · Oct 20 · 3 questions answered"`, (await meta(RECIPE)) === "Claude Code session · Oct 20 · 3 questions answered", await meta(RECIPE));
+    // A plan with no decisions says what it holds instead of "0 decisions".
+    check(`${theme} §2 Cursor plan: "Cursor plan · … · 2 to-dos"`, /^Cursor plan · \w{3} \d+ · 2 to-dos$/.test(await meta("Onboarding checklist")), await meta("Onboarding checklist"));
+    check(`${theme} §1 the section says what these are and what Import does`, /^Plans and planning sessions from your coding agents\. Import one to keep working on it here\.$/.test(await found(pg).locator(".fsub").innerText()));
     check(`${theme} §2 plan file: "Plan file · docs/plans/billing.md · … · 1 decision"`, /^Plan file · docs\/plans\/billing\.md · \w{3} \d+ · 1 decision$/.test(await meta("Billing v2")), await meta("Billing v2"));
     check(`${theme} §2 Codex in a subfolder on another branch: "Codex session · in pkg/web · feat/dash · …"`, /^Codex session · in pkg\/web · feat\/dash · \w{3} \d+ · \d+ questions? answered$/.test(await meta("Order delay dashboard")), await meta("Order delay dashboard"));
     check(`${theme} §2 free text: "… · in pkg/web · sync-rework · Oct 12 · 6 answers to turn into decisions"`, /^Claude Code session · in pkg\/web · sync-rework · Oct 12 · 6 answers to turn into decisions$/.test(await seen(rowOf(pg, FREE_A).locator(".meta"))), await seen(rowOf(pg, FREE_A).locator(".meta")));
@@ -819,7 +822,7 @@ try {
         return { row: m.closest("li").querySelector(".nm").textContent.slice(0, 30), lines, fits: m.scrollHeight <= 33, count: last.textContent.trim(), shown: lb.bottom <= mb.bottom + 0.5 && lb.right <= mb.right + 0.5, dropped: m.querySelectorAll(":scope > .sg[hidden]").length };
       }),
     );
-    const bad = fit.filter((f) => f.lines > 2 || !f.fits || !f.shown || !/(\d+ decisions?|\d+ questions? answered|\d+ answers? to turn into decisions)$/.test(f.count));
+    const bad = fit.filter((f) => f.lines > 2 || !f.fits || !f.shown || !/(\d+ decisions?|\d+ to-dos?|no decisions yet|\d+ questions? answered|\d+ answers? to turn into decisions)$/.test(f.count));
     check(`${theme} phone 390: every row's meta fits in 2 lines and its count is fully shown (#2, #151)`, fit.length >= 9 && bad.length === 0, JSON.stringify(bad.length ? bad : fit.map((f) => `${f.row}:${f.lines}/${f.dropped}`)));
     check(`${theme} phone 390: rows that were too long dropped the branch or subfolder, not the count`, fit.some((f) => f.dropped > 0));
     await shot(mp, "2-rows", t("m-rows-expanded"));

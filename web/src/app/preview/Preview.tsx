@@ -100,13 +100,15 @@ export function ChosenPreview({ lang, source, label }: { lang: string; source: s
   const preview: Preview = ui ? { kind: "ui", source } : { kind: "code", source, ...(lang ? { lang } : {}) };
   if (!ui) return <PreviewView preview={preview} label={label} />;
   return (
-    <figure className="pv-chosen" data-testid="chosen-preview">
+    // A click in a plan block starts editing the block; here it is for the disclosure and the mock.
+    <figure className="pv-chosen" data-testid="chosen-preview" onClick={(e) => e.stopPropagation()}>
       <div className="pv-chosen-view">
         <PreviewView preview={preview} label={label || COPY.previewChosen} />
       </div>
       <details>
         <summary>{COPY.previewSource}</summary>
-        <pre className="pv-code wrap">
+        {/* It scrolls when the markup is long, so the keyboard must be able to reach it. */}
+        <pre className="pv-code wrap" tabIndex={0}>
           <code>{source}</code>
         </pre>
       </details>

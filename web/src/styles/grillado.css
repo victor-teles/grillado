@@ -1649,6 +1649,7 @@ button.fchip[aria-expanded=true]{background:color-mix(in oklab,var(--foreground)
 .doc .pv-chosen summary:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .doc .pv-chosen details[open] summary{color:var(--foreground)}
 .doc .pv-chosen pre.pv-code{margin:0;border-radius:0;background:none;max-height:320px;overflow:auto}
+.doc .pv-chosen pre.pv-code:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .doc pre.pv-code.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
 .doc pre.pv-code{font:400 13px/21px var(--mono)}
 @media (max-width:767px){.doc .pv-chosen-view{height:280px}.doc .pv-chosen summary{min-height:44px}}

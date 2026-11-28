@@ -16,6 +16,7 @@ update your row when done.
 | 006  | Slice B, "See before you choose": option previews, Compare, Show me another. Planned in Grillado itself: `docs/plans/grillado-plan-2026-11-26-b7e14b3d.md` | P1 | L | 002 | DONE (real-agent trial on Claude Code only) |
 | 007  | Diagrams are drawn by pele (https://pele.run) instead of Mermaid's own renderer; the diagram language is unchanged (built from a user request, no written plan) | P2 | S | — | DONE |
 | 008  | Slice D, plan-to-build loop: build steps, `grillado build`, asks, change notices. Planned in Grillado: `docs/plans/grillado-plan-2026-11-27-6f344d58.md`; layout in `008-plan-to-build-loop.md` | P1 | L | 004 | DONE (uncommitted; see the plan's notes for deviations) |
+| 009  | What is built reaches users: the Build tab hands the plan to the agent, `grillado open`, one project name, every browser suite in the release gate, a README that shows the product. From the 2026-11-28 critique: `009-release-what-is-built.md` | P1 | L | — | TODO |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with
 one-line rationale). 001 is a direction plan: it stays ACTIVE while its slices are built.
@@ -28,6 +29,20 @@ one-line rationale). 001 is a direction plan: it stays ACTIVE while its slices a
 - 004 is independent and can be built before, after or alongside 002. Both touch the Security
   text: 002 rewrites it, 004 moves it from `README.md` to `docs/security.md`. Whichever lands
   second adapts to where the text then lives.
+- 009 comes before any new slice: 002 to 008 are built and not released (last tag `v0.1.7`,
+  2026-10-31), and 004's `npx skills add` and npx resolution wait on a release.
+- Not planned yet, in the order the 2026-11-28 critique recommends. Plan each when it is next:
+  1. **Fit the interview to the job** (slice C, widened): depth on Home, a short plan for small
+     work, and only hard-to-reverse questions asked; the rest become stated assumptions. Seen
+     in the critique run: a dropdown chip and one flag got 11 questions and a 2,878-word plan.
+  2. **First question fast**: round 1 took 119 s of reading before any question. Ask scope
+     questions from the idea alone while the reading runs; reuse findings across sessions.
+  3. **A step is done when it can be checked** (extends slice D): a commit, test output or diff
+     on a done step, and a notice when code and plan drift apart.
+  4. **Know when the agent is waiting**: needs the owner to revisit [R2:ask-notify] of plan 008
+     (no OS notifications).
+  5. Codex and pi reading the project; more agents. Then slice E (living docs), builders with
+     no repository, and sharing comments with a team.
 - Slice B "See before you choose" is built (006). Slices C to F of 001 are not planned yet. Plan
   each when it is next: C "Easier to steer" (proposed, not
   confirmed), D "Plan to build loop", E "Living docs", F "Real builds".
@@ -48,6 +63,11 @@ one-line rationale). 001 is a direction plan: it stays ACTIVE while its slices a
 - The README is an install guide plus agent integration; everything else moves to `docs/`.
 
 ## Findings considered and rejected
+
+- 2026-11-28: renaming "plan.md" in on-screen copy as part of 009: over 30 places and many
+  suites for a naming nit. Deferred, noted in 009's maintenance notes.
+- 2026-11-28: a longer-lived cookie to fix "This window isn’t connected": the token changes on
+  every start, so it would not help. 009 adds `grillado open` instead.
 
 - A Grillado-built project snapshot with tools kept off: too shallow, the agent cannot follow
   a lead into the code.

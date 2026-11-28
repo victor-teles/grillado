@@ -96,6 +96,8 @@ export interface FoundRow {
   date: string;
   questions: number;
   decisions: number;
+  /** A plan's to-do items, shown when it has no decisions. */
+  todos?: number;
   answers?: number;
   hasPlan: boolean;
   status: "new" | "imported" | "changed" | "in_progress" | "error";

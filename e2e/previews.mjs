@@ -223,6 +223,17 @@ try {
       const md = readFileSync(path.join(plansDir, readdirSync(plansDir)[0]), "utf8");
       check("the saved plan has the chosen preview’s source, as HTML", /## Chosen previews\n\n### Platform: Option 4\n\n```html\n<style>/.test(md));
       check("and not the previews of options that weren’t chosen", !md.includes("Web app: shopping list"));
+      // In the plan view the chosen preview is the mock itself, in the same sandboxed frame; its HTML is one click away.
+      const chosen = pg.getByTestId("chosen-preview");
+      await chosen.scrollIntoViewIfNeeded();
+      check("the plan shows the chosen preview as the mock, not as a line of markup", (await chosen.locator("iframe").getAttribute("sandbox")) === "" && !(await pg.getByTestId("plan").innerText()).includes("<style>"));
+      check("the mock in the plan rendered", /Option 4: shopping list/.test(await chosen.frameLocator("iframe").locator("h1").innerText()));
+      check("it has a usable size", await chosen.locator("iframe").evaluate((f) => f.getBoundingClientRect().height >= 200 && f.getBoundingClientRect().width >= 400));
+      await chosen.locator("summary").click();
+      check("its HTML is shown on request, wrapped", (await chosen.locator("pre").innerText()).startsWith("<style>body{margin:0") && (await chosen.locator("pre").evaluate((e) => e.scrollWidth <= e.clientWidth + 1)));
+      await pg.waitForTimeout(300);
+      await shot(pg, "chosen-preview-dark");
+      await axe(pg, "the plan with a chosen preview");
       await pg.waitForTimeout(300);
       check("nothing the mock tried reached the network", hits.length === 0, hits.join(", "));
     }
