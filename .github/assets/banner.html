@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- Regenerate from the repository root with playwright-core installed and
+CHROME_PATH set to the Chromium executable (quote paths containing spaces).
+node <<'NODE'
+const { chromium } = require('playwright-core');
+const { resolve } = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+(async () => {
+  const executablePath = process.env.CHROME_PATH;
+  if (!executablePath) throw new Error('Set CHROME_PATH to the Chromium executable.');
+
+  const assets = resolve('.github/assets');
+  const browser = await chromium.launch({ executablePath });
+  try {
+    for (const [name, height, deviceScaleFactor] of [
+      ['banner', 512, 2],
+      ['social-preview', 640, 1],
+    ]) {
+      const viewport = { width: 1280, height };
+      const page = await browser.newPage({ viewport, deviceScaleFactor });
+      await page.goto(pathToFileURL(resolve(assets, 'banner.html')).href);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        if ([...document.fonts].some(font => font.status !== 'loaded')) {
+          throw new Error('Could not load the banner fonts.');
+        }
+      });
+      await page.screenshot({ path: resolve(assets, name + '.png') });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+NODE
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grillado banner</title>
+<style>
+  @font-face {
+    font-family: Inter;
+    src: url("../../web/src/fonts/inter-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 900;
+  }
+  @font-face {
+    font-family: "Geist Mono";
+    src: url("../../web/src/fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 900;
+  }
+  :root {
+    --canvas: oklch(0.226 0.004 264);
+    --card: oklch(0.26 0.006 271);
+    --foreground: oklch(0.964 0.002 248);
+    --muted: oklch(0.77 0.008 264);
+    --hairline: oklch(0.3 0.006 268);
+    --rail: oklch(0.245 0.005 266);
+    --ember: oklch(0.76 0.16 58);
+    --mono: "Geist Mono", monospace;
+    background: var(--canvas);
+    color: var(--foreground);
+    font-family: Inter, sans-serif;
+    font-feature-settings: "cv11", "ss01", "ss03";
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; min-height: 100vh; display: grid; place-items: center; }
+  main { display: grid; grid-template-columns: 453px 582px; gap: 77px; align-items: center; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 76px; font-weight: 680; letter-spacing: -.065em; line-height: 1; }
+  .tagline { margin-top: 24px; color: var(--muted); font-size: 30px; line-height: 1.24; letter-spacing: -.025em; }
+  .command {
+    display: inline-flex;
+    gap: 13px;
+    margin-top: 32px;
+    padding: 12px 17px;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    background: var(--rail);
+    font: 20px/1.3 var(--mono);
+  }
+  .prompt, .selected { color: var(--ember); }
+  .plan { border: 1px solid var(--hairline); border-radius: 12px; overflow: hidden; }
+  .file {
+    padding: 14px 22px;
+    background: var(--rail);
+    border-bottom: 1px solid var(--hairline);
+    font: 17px/1.4 var(--mono);
+  }
+  .folder { color: var(--muted); }
+  .document { padding: 20px 22px 22px; }
+  h2 { font-size: 26px; letter-spacing: -.035em; line-height: 1.2; font-weight: 650; }
+  ul { margin: 15px 0 17px; padding-left: 22px; font-size: 21px; line-height: 1.65; }
+  li::marker { color: var(--muted); }
+  .cite {
+    display: inline-block;
+    vertical-align: 1px;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    font: 16px/1.25 var(--mono);
+  }
+  .cite.selected { border-color: color-mix(in oklch, var(--ember) 42%, var(--hairline)); }
+  .answer {
+    padding: 12px 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    background: var(--card);
+    font-size: 19px;
+    line-height: 1.4;
+  }
+  .question { color: var(--muted); font-size: 17px; margin-bottom: 3px; }
+  .question code { font: 16px var(--mono); margin-right: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <section aria-label="Grillado">
+    <h1>Grillado</h1>
+    <p class="tagline">Plan software with<br>your coding agent</p>
+    <code class="command"><span class="prompt">$</span>npx grillado</code>
+  </section>
+  <section class="plan" aria-label="Example plan excerpt">
+    <header class="file"><span class="folder">docs/plans/</span>0007-saved-carts.md</header>
+    <div class="document">
+      <h2>Plan: Saved carts</h2>
+      <ul>
+        <li>Restore the last saved cart <code class="cite selected">R1·1</code></li>
+        <li>Keep the cart on this device <code class="cite">R2·1</code></li>
+      </ul>
+      <div class="answer">
+        <p class="question"><code class="selected">R1·1</code> Ship one core flow first?</p>
+        <p>Yes, just restore the last saved cart.</p>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

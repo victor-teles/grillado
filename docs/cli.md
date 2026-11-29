@@ -5,8 +5,8 @@ npx grillado
 ```
 
 A browser tab opens. Describe the idea, answer rounds of questions (number keys pick, Enter
-sends, the recommendation is preselected), confirm the decisions, and get a `plan.md` that cites
-the answer behind every decision.
+sends, the recommendation is preselected), confirm the decisions, and get a plan, saved as
+`docs/plans/0001-<title>.md`, that cites the answer behind every decision.
 
 ## Getting back in
 
