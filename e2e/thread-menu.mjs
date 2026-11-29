@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
+import { quiet } from "./wait.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WORK = mkdtempSync(path.join(os.tmpdir(), "grillado-tm-"));
@@ -42,7 +43,7 @@ process.on("exit", () => {
 async function server(extra = {}) {
   const home = mkdtempSync(path.join(WORK, "home-"));
   const e = { PATH: `${fakeBins(["claude", "codex"])}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home, ...extra };
-  const child = spawn(NODE, [path.join(ROOT, "dist/cli.js"), "--no-open"], { env: e, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(NODE, [path.join(ROOT, "dist/cli.js"), "--no-open"], { cwd: home, env: e, stdio: ["ignore", "pipe", "pipe"] });
   started.add(child);
   let out = "";
   const url = await new Promise((resolve, reject) => {
@@ -83,10 +84,12 @@ const selectText = (pg, text) =>
     }
     return false;
   }, text);
-async function axe(pg, name) {
+/** `within`: scan that part of the page only (a modal sheet: what is dimmed behind its scrim isn't on offer). */
+async function axe(pg, name, within) {
   // Let fades settle first, so contrast is read at rest, not mid-transition.
   await pg.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 2000 }).catch(() => {});
-  const r = await new AxeBuilder({ page: pg }).analyze();
+  const scan = new AxeBuilder({ page: pg });
+  const r = await (within ? scan.include(within) : scan).analyze();
   check(`axe: ${name}`, r.violations.length === 0, r.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.html?.slice(0, 160) ?? ""}`).join("; "));
 }
 async function toPlan(pg) {
@@ -328,8 +331,11 @@ try {
     await rail.locator(`#th-${C}`).getByRole("button", { name: /^More actions/ }).click();
     await menu.getByRole("menuitem", { name: "Delete" }).click();
     await pg.locator(`#th-${C}`).waitFor({ state: "detached", timeout: 3000 });
+    // The toast slides in: read its box once it is at rest, and move onto it in steps so it gets a pointerenter.
+    await pg.waitForFunction(() => document.querySelector(".toast")?.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 3000 });
     const box = await pg.locator(".toast").boundingBox();
-    await pg.mouse.move(box.x + 20, box.y + box.height / 2);
+    await pg.mouse.move(box.x + 20, box.y - 40);
+    await pg.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 4 });
     await pg.waitForTimeout(5600);
     check(`${theme}: the deleted toast is still up after 5.6s while hovered`, (await toastOf(pg))?.text.startsWith("Comment deleted"));
     // shot and axe here, while the hover holds the toast (a slow box can't time it out first)
@@ -475,6 +481,12 @@ try {
     const mmore = msheet.locator(`#th-${MA}`).getByRole("button", { name: "More actions for comment on “Problem”" });
     const mb = await mmore.evaluate((b) => ({ w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height), pop: b.getAttribute("aria-haspopup") }));
     check(`${theme} phone: ⋯ is a 44px target`, mb.w === 44 && mb.h === 44, JSON.stringify(mb));
+    // The threads and their buttons as they are, before the action sheet dims them. Wait for both
+    // replies to finish: the second Apply appearing turns the first one from primary to muted, and
+    // a scan taken during that change reads the first one at a mid-transition colour.
+    await mp.waitForFunction(() => document.querySelectorAll(".csheet .th .apply").length >= 2 && !document.querySelector(".csheet .th .msg .who .stop"), null, { timeout: 15000 });
+    await quiet(mp);
+    await axe(mp, `${theme} phone: comments sheet`);
     await mmore.click();
     const act = mp.getByRole("dialog", { name: "Comment on “Problem”" });
     await act.waitFor();
@@ -498,7 +510,9 @@ try {
     check(`${theme} phone: Delete is --destructive-ink; focus starts on the first row`, as.del === (await tokenColour(mp, "--destructive-ink")) && as.focus, JSON.stringify(as));
     check(`${theme} phone: it fades in over 160ms`, as.fade.startsWith("0.16s") && as.fade.includes("opacity"), as.fade);
     await msnap("m-menu"); // as tapped open, before any Tab draws a ring
-    await axe(mp, `${theme} phone: action sheet`);
+    // The sheet is modal: the thread's own buttons sit dimmed under its scrim, which a whole-page scan
+    // sometimes reads as low contrast. They were scanned undimmed just before it opened.
+    await axe(mp, `${theme} phone: action sheet`, ".psheet");
     await mp.keyboard.press("Tab");
     await mp.keyboard.press("Tab");
     check(`${theme} phone: focus is trapped in the sheet`, await act.evaluate((el) => el.contains(document.activeElement) && document.activeElement === el.querySelector("button")));

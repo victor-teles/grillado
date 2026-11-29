@@ -7,7 +7,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { parseArgs } from "../src/cli/args.ts";
-import { FoundService, type Row, agentFor, skipReason } from "../src/cli/found.ts";
+import { FoundService, type Row, agentFor, namesThisProject, resolveProject, skipReason } from "../src/cli/found.ts";
 import { createMcpServer } from "../src/cli/mcp.ts";
 import { GrilladoServer } from "../src/cli/server.ts";
 import { Store } from "../src/cli/store.ts";
@@ -193,6 +193,67 @@ describe("found in this project: scan", () => {
     expect(off.view()).toEqual({ enabled: false, reason: "home" });
     await expect(off.scan()).rejects.toThrow();
     expect(existsSync(path.join(w.store.dir, "scan-cache.json"))).toBe(false);
+  });
+});
+
+describe("found in this project: only this project's plans", () => {
+  // Plan 010: a plan's file is named after its title, so it is told from other plan files by its path.
+  test("a plan that's still here isn't offered for import under its new name; the same file from someone else is", async () => {
+    const w = world();
+    const text = (title: string) => readFileSync(path.join(FIX, "repo", "docs", "plans", "billing.md"), "utf8").replace("Billing v2", title);
+    const s = createSession({ idea: "Mine", provider: "claude" });
+    w.store.create(s, w.root);
+    w.store.namePlan(s, "My own plan");
+    w.store.writePlan(s.id, text("My own plan"));
+    expect(path.relative(w.root, s.planFile!)).toBe(path.join("docs", "plans", "0001-my-own-plan.md"));
+    writeFileSync(path.join(w.root, "docs", "plans", "0002-a-teammates-plan.md"), text("A teammate's plan"));
+    const files = (await w.svc().scan()).rows.map((r) => r.relPath);
+    expect(files).toContain("docs/plans/0002-a-teammates-plan.md");
+    expect(files).not.toContain("docs/plans/0001-my-own-plan.md");
+  });
+
+  test("test data and other people's code are never plans, even when git tracks them", async () => {
+    const w = world();
+    const put = (rel: string) => {
+      mkdirSync(path.dirname(path.join(w.root, rel)), { recursive: true });
+      // The same text as a plan the scan already finds: only where it lives differs.
+      writeFileSync(path.join(w.root, rel), readFileSync(path.join(FIX, "repo", "docs", "plans", "billing.md"), "utf8").replace("Billing v2", `Seeded ${rel}`));
+    };
+    for (const rel of ["test/fixtures/found/home-cursor/onboarding.plan.md", "test/fixtures/repo/_node_modules/pkg/PLAN.md", "src/__fixtures__/plan.md", "go/testdata/PLAN.md", "third_party/lib/PLAN.md", "vendor/x/PLAN.md"]) put(rel);
+    put("docs/plans/kept.md");
+    spawnSync("git", ["add", "-A", "-f"], { cwd: w.root });
+    const rows = (await w.svc().scan()).rows;
+    const files = rows.filter((r) => r.app === "file" || r.relPath).map((r) => r.relPath);
+    expect(files).toContain("docs/plans/kept.md");
+    for (const f of files) expect(f).not.toMatch(/fixtures|_node_modules|testdata|third_party|vendor/);
+  });
+
+  test("a Cursor plan in the home folder belongs here only when it names this project's own files", () => {
+    const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "grillado-names-")));
+    for (const rel of ["package.json", "README.md", "src/index.ts", "src/core/a.ts", "src/search.ts"]) {
+      mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+      writeFileSync(path.join(tmp, rel), "x");
+    }
+    // Every project has these: they prove nothing.
+    expect(namesThisProject("Update `package.json` and the README.md.", tmp)).toBe(false);
+    expect(namesThisProject("Touch `src/index.ts` and `tsconfig.json`.", tmp)).toBe(false);
+    expect(namesThisProject("Move things out of `src/core`.", tmp)).toBe(false);
+    expect(namesThisProject("Change `lib/nothing-here.rb`.", tmp)).toBe(false);
+    // A file of its own, or the project's folder, does.
+    expect(namesThisProject("Change `src/search.ts` to use the index.", tmp)).toBe(true);
+    expect(namesThisProject(`Work in ${tmp} on the search.`, tmp)).toBe(true);
+  });
+
+  test("a linked worktree is named after its repository; a plan's to-dos are counted", async () => {
+    const w = world();
+    spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: w.root });
+    const wt = path.join(w.tmp, "t3-c5569690-3dbc0de885c80d3c");
+    spawnSync("git", ["worktree", "add", "-q", "-b", "side", wt], { cwd: w.root });
+    expect((await resolveProject(wt)).name).toBe("proj");
+    expect((await resolveProject(w.root)).name).toBe("proj");
+    const rows = (await w.svc().scan()).rows;
+    expect(by(rows, "Onboarding checklist")).toMatchObject({ decisions: 0, todos: 2 });
+    expect(by(rows, "Billing v2").decisions).toBe(1);
   });
 });
 

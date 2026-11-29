@@ -16,6 +16,7 @@
 .fh .sp{flex:1}
 .fh .look{margin-right:-10px}
 .fh .busy{color:var(--muted-foreground);white-space:nowrap}
+.fsub{margin:0 0 6px;font-size:var(--t-meta);line-height:16px;color:var(--subtle-foreground);max-width:56ch}
 .found ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .found li:focus{outline:0}
 .frow{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 10px;margin:0 -10px;border-radius:9px;color:inherit;text-decoration:none;width:calc(100% + 20px);box-sizing:border-box}
@@ -48,7 +49,7 @@ a.frow:focus-visible,.frow .nm a:focus-visible,.slot button:focus-visible,.fempt
 .imp[data-l=c]{background:transparent;color:var(--success-ink);cursor:default}
 .imp svg{width:14px;height:14px}
 html[data-kbd] .imp>span{transition:none}
-.sk{display:block;height:12px;border-radius:6px;background:var(--muted)}
+.skt .sk{display:block;height:12px;border-radius:6px;background:var(--muted)}
 .slot{height:32px;display:flex;align-items:center;gap:6px;font-size:var(--t-meta);color:var(--muted-foreground)}
 .slot .lnk,.fempty .lnk{border:0;background:none;padding:0;font:inherit;color:var(--muted-foreground);text-decoration:underline;text-decoration-color:var(--subtle-foreground);text-underline-offset:3px;cursor:pointer;border-radius:4px}
 .slot .more{border:0;background:none;padding:0;font:inherit;color:var(--muted-foreground);cursor:pointer;border-radius:4px}

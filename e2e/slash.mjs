@@ -12,6 +12,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
 import { quiet, until } from "./wait.mjs";
 
+// The end of the document in the Markdown editor: ⌘↓ on a Mac, Ctrl+End elsewhere.
+const DOC_END = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WORK = mkdtempSync(path.join(os.tmpdir(), "grillado-sl-"));
 const NODE = process.execPath;
@@ -40,7 +42,7 @@ process.on("exit", () => {
 async function server(extra = {}) {
   const home = mkdtempSync(path.join(WORK, "home-"));
   const e = { PATH: `${fakeBins(["claude", "codex"])}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home, ...extra };
-  const child = spawn(NODE, [path.join(ROOT, "dist/cli.js"), "--no-open"], { env: e, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(NODE, [path.join(ROOT, "dist/cli.js"), "--no-open"], { cwd: home, env: e, stdio: ["ignore", "pipe", "pipe"] });
   started.add(child);
   let out = "";
   const url = await new Promise((resolve, reject) => {
@@ -102,7 +104,7 @@ const options = (pg) => pg.$$eval(".slm [role=option], .msm [role=option]", (els
 async function newLine(pg) {
   await pg.locator(".doc .blk[data-block=para] p").first().click();
   await pg.locator(TA).waitFor();
-  await pg.keyboard.press("Control+End");
+  await pg.keyboard.press(DOC_END);
   await pg.keyboard.press("Enter");
   await pg.keyboard.press("Enter");
 }
@@ -316,7 +318,7 @@ try {
     const cm = pg.locator(".doc-raw .cm-content");
     await cm.waitFor();
     await cm.click();
-    await pg.keyboard.press("Control+End");
+    await pg.keyboard.press(DOC_END);
     await pg.keyboard.press("Enter");
     await pg.keyboard.press("Enter");
     await pg.keyboard.type("/dif");

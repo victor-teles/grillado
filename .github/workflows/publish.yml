@@ -16,7 +16,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -55,11 +55,11 @@ jobs:
         run: npm test
       - run: npm run build
 
-      - name: Test the installed package in Chrome
-        timeout-minutes: 5
+      - name: Every browser suite, against the built and the installed package
+        timeout-minutes: 45
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node e2e/run.mjs
+        run: npm run e2e
 
       - name: Pack release
         id: pack

@@ -102,6 +102,11 @@ const freePort = () =>
 /** BIG-3: option B, false (DECISIONS #186; Victor chose B on 2026-10-28). The e2e follows whichever value it has. */
 const SPLIT_ON_OPEN = /const SPLIT_ON_OPEN = (true|false);/.exec(readFileSync(path.join(ROOT, "web/src/app/issues/IssuesSheet.tsx"), "utf8"))?.[1] === "true";
 console.log(`BIG-3: SPLIT_ON_OPEN = ${SPLIT_ON_OPEN}`);
+// FAKE_STEPS=none: this suite covers plans with no build steps (written before the build loop, or
+// imported), where the sheet offers a split. A plan with build steps sends one issue per step
+// (test/issues.test.ts, e2e/build.mjs).
+/** The plan's Markdown file: in the project's plans folder (the session records where). */
+const planFileOf = (app, id) => JSON.parse(readFileSync(path.join(app.dir, "sessions", id, "session.json"), "utf8")).planFile ?? path.join(app.dir, "sessions", id, "plan.md");
 async function server({ cwd = proj, config, scan = false, pre = "", homeSetup } = {}) {
   const home = mkdtempSync(path.join(WORK, "home-"));
   homeSetup?.(home);
@@ -109,7 +114,7 @@ async function server({ cwd = proj, config, scan = false, pre = "", homeSetup } 
     mkdirSync(path.join(home, ".grillado"), { recursive: true });
     writeFileSync(path.join(home, ".grillado", "config.json"), JSON.stringify(config));
   }
-  const env = { PATH: `${pre}${bin}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home, FAKE_GH_DIR: GHDIR, GRILLADO_LINEAR_URL: LINEAR_URL };
+  const env = { PATH: `${pre}${bin}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home, FAKE_GH_DIR: GHDIR, GRILLADO_LINEAR_URL: LINEAR_URL, FAKE_STEPS: "none" };
   const child = spawn(NODE, [CLI, "--no-open", ...(scan ? [] : ["--no-scan"]), "--port", String(await freePort())], { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
   started.add(child);
   let out = "";
@@ -438,7 +443,7 @@ try {
     await axe(pg, `${theme} desktop: plan with the strip and chips`);
 
     // §6 update: the plan changes, the parent was edited in GitHub, one sub-issue was deleted.
-    const planFile = path.join(app.dir, "sessions", planId, "plan.md");
+    const planFile = planFileOf(app, planId);
     const md = readFileSync(planFile, "utf8");
     const lines = md.split("\n");
     const p = lines.findIndex((l, i) => i > 0 && l.trim() && !l.startsWith("#") && !l.startsWith("```"));
@@ -662,7 +667,7 @@ try {
     const pg = await ctx.newPage();
     pg.on("pageerror", (e) => errors.push(String(e)));
     const id = await plate(pg, app.url, "A plant watering reminder");
-    const file = path.join(app.dir, "sessions", id, "plan.md");
+    const file = planFileOf(app, id);
     const noStories = readFileSync(file, "utf8").replace(/\n## User stories\n[\s\S]*?(?=\n## |$)/, "\n").trimEnd();
     writeFileSync(file, `${noStories}\n`);
     actl({ FAKE_SPLIT_DELAY_MS: 2500 });
@@ -776,7 +781,7 @@ try {
     const pg = await ctx.newPage();
     pg.on("pageerror", (e) => errors.push(String(e)));
     const id = await plate(pg, app.url, "A plant watering reminder");
-    const file = path.join(app.dir, "sessions", id, "plan.md");
+    const file = planFileOf(app, id);
     const base = readFileSync(file, "utf8").replace(/\n## User stories\n[\s\S]*?(?=\n## |$)/, "\n").trimEnd();
     writeFileSync(file, `${base}\n\n## User stories\n\n- As a plant owner, I get a reminder on watering day.\n- As a plant owner, I can snooze a reminder for a day.\n`);
     actl();

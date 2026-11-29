@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
+import { quiet } from "./wait.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const VERSION = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
@@ -359,8 +360,12 @@ try {
   await page.getByTestId("plan").waitFor({ timeout: 15_000 });
   await shot(page, "plan");
   const sessionDir = path.join(e.GRILLADO_HOME, "sessions", sessionId);
-  const planFile = path.join(e.HOME, "docs", "plans", `grillado-plan-${sessionId}.md`);
-  const plan = existsSync(planFile) ? readFileSync(planFile, "utf8") : "";
+  // Plan 010: the plan's file is named after its title when it is written; the session records where.
+  const planFile = JSON.parse(readFileSync(path.join(sessionDir, "session.json"), "utf8")).planFile;
+  check("the plan file is named after the plan’s title, numbered in its folder", /^0001-[a-z0-9-]+\.md$/.test(path.basename(planFile)) && path.dirname(planFile) === path.join(e.HOME, "docs", "plans"), planFile);
+  // The plan's text: the file without the build steps and log Grillado keeps at its end (plan-to-build loop).
+  const planText = (t) => (t.includes("\n<!-- grillado:build -->") ? t.slice(0, t.indexOf("\n<!-- grillado:build -->")) : t);
+  const plan = existsSync(planFile) ? planText(readFileSync(planFile, "utf8")) : "";
   check("plan.md saved", plan.length > 0, planFile);
   check(
     "plan.md has a decision block for every answer (AC16)",
@@ -416,7 +421,7 @@ try {
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "Decisions", level: 1 }).waitFor();
   check("Decisions tab lists every answer by round", (await page.locator(".drow").count()) === 3 && (await page.getByRole("heading", { name: "Round 2" }).count()) === 1);
-  check("Decisions is a page tab next to Document", (await page.getByRole("tablist").getByRole("tab").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === "Document|Decisions 3", (await page.getByRole("tablist").getByRole("tab").allTextContents()).join("|"));
+  check("Decisions is a page tab next to Document", (await page.getByRole("tablist").getByRole("tab").allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()).join("|") === "Document|Decisions 3|Build 0/3", (await page.getByRole("tablist").getByRole("tab").allTextContents()).join("|"));
   // Roving rows: ↓ moves, Enter shows in plan (checked below via the button).
   await page.locator(".drow").first().focus();
   await page.keyboard.press("ArrowDown");
@@ -441,7 +446,7 @@ try {
 
   // ---- v1.1 plan editor: rich/raw toggle, autosave to plan.md, Mermaid, list markers.
   const axeIds = (r) => r.violations.map((v) => `${v.id}:${v.nodes.length}@${v.nodes[0]?.target} ${v.nodes[0]?.any?.[0]?.message?.slice(0, 120) ?? ""}`).join(",");
-  const onDisk = () => readFileSync(planFile, "utf8");
+  const onDisk = () => planText(readFileSync(planFile, "utf8"));
   const waitDisk = async (pred, ms = 5000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
@@ -565,7 +570,10 @@ try {
   await blockBox.waitFor();
   await blockBox.press("End");
   await blockBox.pressSequentially(" Edited in place.");
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  // Nothing hovered and nothing mid-fade: typing moved the blocks, and one sliding under the pointer
+  // starts fading its action in, which the scan would read as low contrast.
+  await page.mouse.move(0, 0);
+  await quiet(page);
   await shot(page, "plan-editor-block-edit-dark");
   const axeBlock = await new AxeBuilder({ page }).analyze();
   check("axe: plan editor, editing a block (dark)", axeBlock.violations.length === 0, axeIds(axeBlock));
@@ -692,7 +700,8 @@ try {
 
   // AC17 over everything the browser received (HTTP + SSE). The idea itself contains a banned word
   // the user typed; it's the user's own text, so strip it before checking.
-  const scrub = (t) => t.replace(/grilling recipe app/gi, "");
+  // The plan's file is named after its title (plan 010), so the same words are in its path, hyphenated.
+  const scrub = (t) => t.replace(/grilling[ -]recipe[ -]app/gi, "");
   const leaks = [...bodies.map((b) => ({ where: b.url, hit: containsBanned(scrub(b.text)) })), ...sse.map((d) => ({ where: "sse", hit: containsBanned(scrub(d)) }))].filter((x) => x.hit);
   check("no banned strings in HTTP/SSE responses (AC17)", leaks.length === 0 && bodies.length > 5 && sse.length > 0, leaks.map((l) => `${l.where}: ${l.hit}`).join("; ") || `${bodies.length} responses, ${sse.length} SSE frames`);
 

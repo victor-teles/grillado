@@ -5,7 +5,7 @@
 // what changed. sources.json remembers what was imported, so nothing imports twice.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -64,9 +64,12 @@ export async function resolveProject(cwd: string): Promise<Project> {
   const top = (await run("git", ["rev-parse", "--show-toplevel"], cwd))?.trim();
   if (!top) return { root: real(cwd), name: path.basename(real(cwd)), git: false };
   const root = real(top);
+  // A linked worktree is named after its repository, not its folder ("grillado", not "t3-c5569690-…").
+  const common = (await run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], root))?.trim();
+  const main = common && path.basename(common) === ".git" ? real(path.dirname(common)) : root;
   const branch = (await run("git", ["symbolic-ref", "--short", "-q", "HEAD"], root))?.trim();
   const sha = branch ? undefined : (await run("git", ["rev-parse", "--short", "HEAD"], root))?.trim() || undefined;
-  return { root, name: path.basename(root), git: true, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}) };
+  return { root, name: path.basename(main), git: true, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}) };
 }
 
 // ---------------------------------------------------------------- rows
@@ -92,6 +95,8 @@ export interface Row {
   questions: number;
   /** ```decision blocks (plan files). */
   decisions: number;
+  /** A plan's to-do items (a Cursor plan's todos, a "## Tasks" checklist), shown when it has no decisions. */
+  todos?: number;
   /** Free-text sessions: the answers {agent} would turn into decisions (§4). */
   answers?: number;
   hasPlan: boolean;
@@ -115,6 +120,9 @@ export const BUDGET: Budget = { ms: 1500, paths: 5000, planBytes: 1 << 20, trans
 const IN_PROGRESS_MS = 2 * 60_000;
 const CODEX_DAYS = 90;
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", ".next", "target", "vendor", ".venv"]);
+/** Folders whose files are test data or someone else's code, even when git tracks them: never the project's plans. */
+const NOT_PLANS = new Set([...SKIP_DIRS, "_node_modules", "fixtures", "__fixtures__", "testdata", "test-data", "__mocks__", "__snapshots__", "third_party", "third-party"]);
+const vendored = (rel: string) => rel.split("/").slice(0, -1).some((d) => NOT_PLANS.has(d.toLowerCase()));
 const PLAN_FOLDERS = [".cursor/plans", ".claude/plans", "docs/plans", "plans"];
 
 interface CacheEntry {
@@ -379,14 +387,16 @@ export class FoundService {
 
     // 1. In-repo plan files (the known plan folders first: they're read even when gitignored).
     const seenFiles = new Set<string>();
+    // Plan 010: a plan's file is named after its title, so a plan that's still here is told by its path.
+    const ownPlans = this.o.store.planFiles();
     const planFile = async (rel: string) => {
       const file = path.join(project.root, rel);
       if (seenFiles.has(file) || out()) return;
       seenFiles.add(file);
       stats.paths++;
       const id = exportedPlanId(rel);
-      if (id && this.o.store.load(id)) return; // a Grillado export of a plan that's still here: it's in Recent already
-      if (!isPlanCandidate(rel)) return;
+      if ((id && this.o.store.load(id)) || ownPlans.has(file)) return; // a Grillado export of a plan that's still here: it's in Recent already
+      if (!isPlanCandidate(rel) || vendored(rel)) return;
       await take(file, this.budget.planBytes, { parse: (text) => parsePlanFile(rel, text) });
     };
     for (const dir of PLAN_FOLDERS) {
@@ -440,7 +450,7 @@ export class FoundService {
       stats.paths++;
       await take(path.join(homePlans, f), this.budget.planBytes, {
         parse: (text) => parsePlanFile(f, text, "cursor"),
-        accept: (x) => mentionedPaths(x.plan?.markdown ?? "").some((p) => existsSync(path.join(project.root, p))),
+        accept: (x) => namesThisProject(x.plan?.markdown ?? "", project.root),
       });
     }
 
@@ -490,6 +500,7 @@ export class FoundService {
         date: x?.date && !Number.isNaN(Date.parse(x.date)) ? new Date(x.date).toISOString() : new Date(f.mtimeMs).toISOString(),
         questions: x ? x.qa.filter((q) => q.answer !== undefined).length : 0,
         decisions: x?.decisions ?? 0,
+        ...(x?.kind === "plan" && todoCount(x.plan?.markdown) ? { todos: todoCount(x.plan?.markdown) } : {}),
         hasPlan: !!x?.plan,
         status,
         importable: x?.qualifies === "freetext" ? "agent" : "structured",
@@ -840,6 +851,33 @@ async function gitFiles(root: string): Promise<string[] | null> {
 }
 
 /** Repo-relative .md paths under `sub`; with `skip`, the usual build and dot folders are left out. */
+/** Common names that say nothing about which project a plan is for: "src/index.ts" is in thousands. */
+const GENERIC = /^(index|main|app|mod|lib|utils?|types?|config|setup|server|client|readme|package|tsconfig)$/i;
+
+/**
+ * Whether a Cursor plan from the home folder is about this project. It must name the project's own
+ * folder, or a file in it with a path of its own (`src/search.ts`). Common files alone (`package.json`,
+ * `README.md`, `src/index.ts`) or a bare folder (`src/core`) prove nothing: every project has them.
+ */
+export function namesThisProject(markdown: string, root: string): boolean {
+  if (markdown.includes(root)) return true;
+  return mentionedPaths(markdown).some((p) => {
+    if (!p.includes("/")) return false;
+    const stem = path.basename(p).replace(/\.[^.]+$/, "");
+    if (GENERIC.test(stem)) return false;
+    try {
+      return statSync(path.join(root, p)).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** The checklist items in a plan's text: `- [ ]` and `- [x]` lines. */
+function todoCount(markdown: string | undefined): number {
+  return (markdown ?? "").match(/^\s*[-*] \[[ xX]\] \S/gm)?.length ?? 0;
+}
+
 async function walk(root: string, sub: string, depth: number, stop: () => boolean, skip: boolean): Promise<string[]> {
   const out: string[] = [];
   const go = async (rel: string, d: number) => {

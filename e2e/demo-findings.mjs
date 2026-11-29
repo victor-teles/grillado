@@ -82,7 +82,8 @@ const freePort = () =>
     });
   });
 async function server(w) {
-  const env = { PATH: `${bin}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: w.home, GRILLADO_HOME: path.join(w.home, ".grillado"), FAKE_STATE_DIR: w.home, FAKE_CTL: w.ctl };
+  // CI=1: no file manager to open, on a desktop too, so “Show file location” copies the path (and no Finder window pops up).
+  const env = { PATH: `${bin}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: w.home, GRILLADO_HOME: path.join(w.home, ".grillado"), FAKE_STATE_DIR: w.home, FAKE_CTL: w.ctl, CI: "1" };
   const child = spawn(NODE, [CLI, "--no-open", "--port", String(await freePort())], { env, cwd: w.root, stdio: ["ignore", "pipe", "pipe"] });
   started.add(child);
   let out = "";
