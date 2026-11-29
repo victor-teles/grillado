@@ -83,10 +83,12 @@ const selectText = (pg, text) =>
     }
     return false;
   }, text);
-async function axe(pg, name) {
+/** `within`: scan that part of the page only (a modal sheet: what is dimmed behind its scrim isn't on offer). */
+async function axe(pg, name, within) {
   // Let fades settle first, so contrast is read at rest, not mid-transition.
   await pg.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 2000 }).catch(() => {});
-  const r = await new AxeBuilder({ page: pg }).analyze();
+  const scan = new AxeBuilder({ page: pg });
+  const r = await (within ? scan.include(within) : scan).analyze();
   check(`axe: ${name}`, r.violations.length === 0, r.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.html?.slice(0, 160) ?? ""}`).join("; "));
 }
 async function toPlan(pg) {
@@ -328,8 +330,11 @@ try {
     await rail.locator(`#th-${C}`).getByRole("button", { name: /^More actions/ }).click();
     await menu.getByRole("menuitem", { name: "Delete" }).click();
     await pg.locator(`#th-${C}`).waitFor({ state: "detached", timeout: 3000 });
+    // The toast slides in: read its box once it is at rest, and move onto it in steps so it gets a pointerenter.
+    await pg.waitForFunction(() => document.querySelector(".toast")?.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 3000 });
     const box = await pg.locator(".toast").boundingBox();
-    await pg.mouse.move(box.x + 20, box.y + box.height / 2);
+    await pg.mouse.move(box.x + 20, box.y - 40);
+    await pg.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 4 });
     await pg.waitForTimeout(5600);
     check(`${theme}: the deleted toast is still up after 5.6s while hovered`, (await toastOf(pg))?.text.startsWith("Comment deleted"));
     // shot and axe here, while the hover holds the toast (a slow box can't time it out first)
@@ -475,6 +480,8 @@ try {
     const mmore = msheet.locator(`#th-${MA}`).getByRole("button", { name: "More actions for comment on “Problem”" });
     const mb = await mmore.evaluate((b) => ({ w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height), pop: b.getAttribute("aria-haspopup") }));
     check(`${theme} phone: ⋯ is a 44px target`, mb.w === 44 && mb.h === 44, JSON.stringify(mb));
+    // The threads and their buttons as they are, before the action sheet dims them.
+    await axe(mp, `${theme} phone: comments sheet`);
     await mmore.click();
     const act = mp.getByRole("dialog", { name: "Comment on “Problem”" });
     await act.waitFor();
@@ -498,7 +505,9 @@ try {
     check(`${theme} phone: Delete is --destructive-ink; focus starts on the first row`, as.del === (await tokenColour(mp, "--destructive-ink")) && as.focus, JSON.stringify(as));
     check(`${theme} phone: it fades in over 160ms`, as.fade.startsWith("0.16s") && as.fade.includes("opacity"), as.fade);
     await msnap("m-menu"); // as tapped open, before any Tab draws a ring
-    await axe(mp, `${theme} phone: action sheet`);
+    // The sheet is modal: the thread's own buttons sit dimmed under its scrim, which a whole-page scan
+    // sometimes reads as low contrast. They were scanned undimmed just before it opened.
+    await axe(mp, `${theme} phone: action sheet`, ".psheet");
     await mp.keyboard.press("Tab");
     await mp.keyboard.press("Tab");
     check(`${theme} phone: focus is trapped in the sheet`, await act.evaluate((el) => el.contains(document.activeElement) && document.activeElement === el.querySelector("button")));

@@ -3,16 +3,35 @@
 Plan software with your coding agent. Describe the idea, answer a few rounds of questions in your
 browser, and get a plan in which every decision is yours, cited to the answer behind it.
 
+![A round of questions in Grillado. One question shows three UI mocks to compare, with the suggested one selected.](docs/img/round.png)
+
 ```sh
 npx grillado
 ```
 
-Run it from your project folder. A browser tab opens; the plan is saved as
-`docs/plans/grillado-plan-<id>.md` there, so you can commit it with your code. Inside a git
-repository the agent reads the project (and only reads) to ask better questions.
+Run it from your project folder. A browser tab opens; the plan is saved there under a name you
+can read, like `docs/plans/0007-saved-carts.md`, so you can commit it with your code. Inside a git
+repository the agent reads the project (and only reads), its glossary and decision records too.
 
 Needs Node.js 22 or newer and one coding agent CLI, logged in: Claude Code, Codex, Grok or pi.
 No API keys: Grillado uses your CLI's own login.
+
+## What you get
+
+**You see options before you choose.** Options that differ in look, use or structure come with a
+UI mock, a code sketch or a diagram, and Compare puts them side by side.
+
+![Compare: three options side by side, each a different mock of the same shopping list.](docs/img/compare.png)
+
+**Every decision is yours.** The plan cites your answer next to each line it shaped, and offers
+the few decisions worth remembering as decision records for `docs/adr`, saved when you keep one.
+
+![A written plan with its decisions listed under the text they shaped.](docs/img/plan.png)
+
+**Your agent builds step by step.** It reports what it verified on each build step, and asks you
+in Grillado, not itself, when the plan doesn't cover a decision.
+
+![The Build tab: one step done with what was verified, one in progress, and a question from the coding agent marked "Agent is waiting".](docs/img/build.png)
 
 ## Use it from your coding agent
 
@@ -47,7 +66,7 @@ codex mcp add grillado -- npx -y grillado mcp
 
 ```markdown
 When I ask to plan, scope or spec something, run `npx -y grillado skills get plan` and follow it.
-When building from a plan in docs/plans/grillado-plan-*.md, run `npx -y grillado skills get build`.
+When building from a Grillado plan in docs/plans, run `npx -y grillado skills get build`.
 ```
 
 ## More

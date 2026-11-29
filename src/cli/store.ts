@@ -1,10 +1,12 @@
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ProviderId } from "../core/providers/types.ts";
 import { adoptThreads } from "../core/comments.ts";
 import { stripBuildAppendix, withBuildAppendix } from "../core/build.ts";
 import type { Session } from "../core/session.ts";
+import { nextNumberedName, slugOf } from "../core/names.ts";
+import { RECORD_DIRS, recordMarkdown, recordOf } from "../core/records.ts";
 
 export interface Config {
   defaultProvider?: ProviderId;
@@ -39,6 +41,40 @@ export function resolvePlansDir(project: string, setting: string | undefined, ho
 
 export function defaultDataDir(env = process.env): string {
   return env.GRILLADO_HOME || path.join(os.homedir(), ".grillado");
+}
+
+/** The name a plan's file has until the plan is written and has a title (and the name of plans written before plan 010). */
+const provisionalPlanName = (id: string) => `grillado-plan-${id}.md`;
+
+/**
+ * Write `content` as the next `NNNN-<slug>.md` of `dir` (plan 010) and return its path. It never
+ * replaces a file: when two writers pick the same number, the second takes the next one.
+ */
+export function writeNumbered(dir: string, slug: string, fallback: string, content: string): string {
+  mkdirSync(dir, { recursive: true });
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const file = path.join(dir, nextNumberedName(readdirSync(dir), slug, fallback));
+    try {
+      writeFileSync(file, content, { flag: "wx" });
+      return file;
+    } catch (err: any) {
+      if (err?.code !== "EEXIST") throw err;
+    }
+  }
+  throw new Error(`Couldn’t find a free name in ${dir}.`);
+}
+
+/** `target` with its symlinks followed as far as it exists: where a write to it would really land. */
+function landing(target: string): string {
+  let at = path.resolve(target);
+  const rest: string[] = [];
+  while (!existsSync(at)) {
+    const up = path.dirname(at);
+    if (up === at) break;
+    rest.unshift(path.basename(at));
+    at = up;
+  }
+  return path.join(realpathSync(at), ...rest);
 }
 
 /** Atomic write: a crash never leaves a half-written session file. */
@@ -170,7 +206,8 @@ export class Store {
       if (project) {
         s.project = path.resolve(project);
         const dir = plansDir ?? resolvePlansDir(s.project, this.plansSetting(s.project));
-        s.planFile = path.join(dir, `grillado-plan-${s.id}.md`);
+        // Until the plan is written and has a title; namePlan() gives it its real name then.
+        s.planFile = path.join(dir, provisionalPlanName(s.id));
       }
       writeAtomic(file, JSON.stringify(s, null, 2));
     });
@@ -217,6 +254,48 @@ export class Store {
   planPath(id: string) {
     const legacy = path.join(this.sessionDir(id), "plan.md");
     return this.load(id)?.planFile ?? legacy;
+  }
+
+  /**
+   * Plan 010: a new plan's file is named when the plan is first written, after its title:
+   * `NNNN-<slug>.md`, the next number in its plans folder. A plan that already has a file keeps
+   * its name for good (one written before plan 010, or one whose title changed since).
+   */
+  namePlan(s: Session, title: string): void {
+    if (!s.planFile || path.basename(s.planFile) !== provisionalPlanName(s.id) || existsSync(s.planFile)) return;
+    const file = writeNumbered(path.dirname(s.planFile), slugOf(title), "plan", "");
+    s.planFile = file;
+    this.update(s.id, (disk) => void (disk.planFile = file));
+  }
+
+  /** The files that are plans of this data dir, so a scan of the project doesn't offer one for import. */
+  planFiles(): Set<string> {
+    const out = new Set<string>();
+    for (const s of this.list()) if (s.planFile) out.add(landing(s.planFile));
+    return out;
+  }
+
+  /**
+   * Plan 010: the user kept a proposed decision record. It is written as the next `NNNN-<slug>.md`
+   * of the project's decision records folder (the one it already has, else docs/adr), never over a
+   * file and never outside the project. The folder and the name are Grillado's: the agent only
+   * wrote the title and the text.
+   */
+  writeRecord(s: Session, key: string): string {
+    const r = recordOf(s, key);
+    if (r.state === "written" && r.file) return r.file;
+    if (!s.project) throw new Error("This plan isn’t in a project, so there’s nowhere to keep a decision record.");
+    if (!existsSync(s.project)) throw new Error("This plan’s project folder isn’t there anymore.");
+    const project = realpathSync(s.project);
+    const inProject = (p: string) => landing(p) === project || landing(p).startsWith(project + path.sep);
+    const dir = path.join(s.project, RECORD_DIRS.find((d) => existsSync(path.join(s.project!, d))) ?? RECORD_DIRS[0]);
+    if (!inProject(dir)) throw new Error("The decision records folder leads outside this project.");
+    // The record links back to its plan. A plan kept outside the project isn't linked: the path would only work on this computer.
+    const plan = s.plan && s.planFile && existsSync(s.planFile) && inProject(s.planFile) ? { title: s.plan.title, href: path.relative(landing(dir), landing(s.planFile)).split(path.sep).join("/") } : undefined;
+    const file = writeNumbered(dir, slugOf(r.title), "decision", recordMarkdown(r, plan));
+    r.state = "written";
+    r.file = file;
+    return file;
   }
 
   /** Write the plan file: the text, then the build steps and log Grillado keeps at its end. */

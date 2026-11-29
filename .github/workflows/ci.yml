@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@v2
+
+      - run: bun install --frozen-lockfile
+      - run: npm run typecheck
+      - name: Unit and integration tests
+        timeout-minutes: 5
+        run: npm test
+      - run: npm run build
+
+      - name: Every browser suite, against the built package
+        timeout-minutes: 45
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: npm run e2e

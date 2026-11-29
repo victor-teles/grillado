@@ -53,9 +53,13 @@ import {
 } from "../core/session.ts";
 import { textHash } from "../core/text-hash.ts";
 import { buildTree } from "../core/tree.ts";
-import { type McpLaunch, mcpLaunch } from "./launch.ts";
+import { type McpLaunch, cliLine, mcpLaunch } from "./launch.ts";
+import { dismissRecord, setRecords } from "../core/records.ts";
+
+/** The download carries the plan file's own name (plan 010); a plan kept in the data dir is plain "plan.md" there, so it gets its id. */
+const downloadName = (id: string, file: string) => (path.basename(file) === "plan.md" ? `grillado-plan-${id}.md` : path.basename(file).replace(/[^\w.-]/g, "_"));
 import { canOpenBrowser, openBrowser } from "./open.ts";
-import { type AgentRun, type FoundService, type ImportResult, type Writer, storeWriter } from "./found.ts";
+import { type AgentRun, type FoundService, type ImportResult, type Writer, resolveProject, storeWriter } from "./found.ts";
 import { stripInvocation } from "../core/found/extract.ts";
 import { STOPPED } from "../core/reason.ts";
 import { ImportError } from "../core/found/import.ts";
@@ -81,6 +85,8 @@ export interface ServerOptions {
   onQuit?: () => void;
   /** How an editor starts `grillado mcp`, for "Use in your editor" (v1.2 item 1). */
   mcpLaunch?: McpLaunch;
+  /** How a shell runs this build's commands, for the Build tab's request (plan 009). Absent: the build next to the web dir. */
+  cliLine?: string;
   /** "Found in this project" (v1.3 item 1): the launch folder's scan. None: the feature is off. */
   found?: FoundService;
   /** Plan 005: the scan for another project folder, when the user picks one on Home. */
@@ -165,6 +171,9 @@ export class GrilladoServer {
   private place: ReadPlace | null = null;
   /** Plan 005: the project folder Home works in, the launch folder until the user picks another. */
   private folder?: string;
+  /** Plan 009: a project folder's name as Home shows it (a linked worktree is named after its repository). */
+  private names = new Map<string, string>();
+  private naming = new Map<string, Promise<boolean>>();
   /** "Found in this project" for that folder; one scan per folder visited, kept for switching back. */
   private found?: FoundService;
   private foundBy = new Map<string, FoundService>();
@@ -230,6 +239,8 @@ export class GrilladoServer {
   }
 
   async detect() {
+    // Git is asked for the project names while the agents report their versions.
+    const names = this.learnNames();
     this.providers = await Promise.all(
       this.opts.adapters.map(async (a) => ({
         id: a.id,
@@ -248,7 +259,49 @@ export class GrilladoServer {
     else if (ready.length === 1) this.selected = ready[0];
     else this.selected = null;
     this.place = await readPlace(this.folder, { dataDir: this.opts.store.dir, home: this.opts.home, noCode: this.opts.noCode });
+    await names;
     return this.providers;
+  }
+
+  /** The name a project folder goes by everywhere: the one git gave, else the folder's own until git has been asked. */
+  private nameOf(dir: string): string {
+    const abs = path.resolve(dir);
+    const known = this.names.get(abs);
+    if (known !== undefined) return known;
+    // A folder first seen between scans (a plan started from a shell): ask in the background and repaint Home.
+    void this.learnName(abs).then((renamed) => renamed && this.broadcast({ type: "app" }));
+    return path.basename(abs) || abs;
+  }
+
+  /** Asks git once per folder; true when the name differs from the folder's own. */
+  private learnName(abs: string): Promise<boolean> {
+    if (this.names.has(abs)) return Promise.resolve(false);
+    let asking = this.naming.get(abs);
+    if (!asking) {
+      asking = (async () => {
+        const own = path.basename(abs) || abs;
+        const name = existsSync(abs) ? (await resolveProject(abs).catch(() => null))?.name || own : own;
+        this.names.set(abs, name);
+        this.naming.delete(abs);
+        return name !== own;
+      })();
+      this.naming.set(abs, asking);
+    }
+    return asking;
+  }
+
+  /** Every folder a screen names: Home's, the ones to switch to, and each session's. Before the first paint. */
+  private async learnNames() {
+    const dirs = new Set<string>();
+    const add = (d: string | undefined) => d && dirs.add(path.resolve(d));
+    add(this.folder);
+    add(this.opts.launchDir);
+    for (const d of this.opts.store.readConfig().projects ?? []) add(d);
+    for (const s of this.opts.store.list()) {
+      add(s.project);
+      add(s.readRoot);
+    }
+    await Promise.all([...dirs].map((d) => this.learnName(d)));
   }
 
   /** The session's agent when it's ready, else the selected one (the split and the to-do grouping). */
@@ -382,7 +435,7 @@ export class GrilladoServer {
 
     if (!url.pathname.startsWith("/api/")) return this.serveStatic(req, res, url);
 
-    if (!this.tokenOk(req)) return this.json(res, 401, { error: "Open the link printed in your terminal." });
+    if (!this.tokenOk(req)) return this.json(res, 401, { error: "Run `npx grillado open` in a terminal to open Grillado." });
     if (req.method === "POST" && !(req.headers["content-type"] ?? "").startsWith("application/json"))
       return this.json(res, 415, { error: "Expected JSON" });
 
@@ -665,11 +718,12 @@ export class GrilladoServer {
         // Plan-to-build loop: a coding agent is waiting on this many answers.
         ...(openAsks(s.build).length ? { asks: openAsks(s.build).length } : {}),
         // Plan 005: the project it was planned in, so Recent can say when it isn't Home's.
-        ...(s.project ? { project: { name: path.basename(s.project), folder: tildify(s.project) } } : {}),
+        ...(s.project ? { project: { name: this.nameOf(s.project), folder: tildify(s.project) } } : {}),
       })),
       dataDir: tildify(this.opts.store.dir),
       // Always present (review N4): without one passed in, the build next to the web dir.
       mcp: this.opts.mcpLaunch ?? mcpLaunch(path.resolve(this.opts.webDir, "..", "cli.js"), this.opts.store.dir),
+      cli: this.opts.cliLine ?? cliLine(path.resolve(this.opts.webDir, "..", "cli.js")),
       // v1.3 item 1 (review-pr21 #1): the Found view comes with the first state, so Home knows the
       // group's space from its first paint and Recent never jumps when /api/found answers later.
       found: this.foundView(),
@@ -699,6 +753,8 @@ export class GrilladoServer {
       // Plan 003: what the reading run in progress has opened.
       reading: this.inflight.has(s.id) ? this.reading.get(s.id)?.view() : undefined,
       planPath: s.plan?.path,
+      // Plan 009: the read project's name, the same one Home gives it.
+      ...(s.readRoot ? { readName: this.nameOf(s.readRoot) } : {}),
       tree: buildTree(s),
       activity: this.activityView(s),
       // v1.3 item 1 §6: where an imported plan came from, and whether that source changed or is gone.
@@ -922,7 +978,7 @@ export class GrilladoServer {
     if (!folder) return null;
     const p = this.place;
     const base = {
-      name: p?.name ?? (path.basename(folder) || folder),
+      name: p?.name ?? this.nameOf(folder),
       folder: tildify(folder),
       plansDir: this.plansSetting(folder) ?? "",
       plansAt: tildify(this.plansDirFor(folder)),
@@ -955,7 +1011,7 @@ export class GrilladoServer {
       const abs = path.resolve(dir);
       if (seen.has(abs) || !existsSync(abs)) return;
       seen.add(abs);
-      out.push({ folder: tildify(abs), name: path.basename(abs) || abs });
+      out.push({ folder: tildify(abs), name: this.nameOf(abs) });
     };
     add(this.folder);
     for (const d of this.opts.store.readConfig().projects ?? []) add(d);
@@ -1044,6 +1100,7 @@ export class GrilladoServer {
     const adapter = this.opts.adapters.find((a) => a.id === s.provider);
     s.codeRead = place.ok && (o.chosen || !this.readOff(place.root)) && !!adapter?.canRead;
     if (s.codeRead && place.ok) s.readRoot = place.root;
+    if (place.ok) this.names.set(path.resolve(place.root), place.name);
   }
 
   /** Round and plan runs of a reading session: the read root as cwd, the path check, a longer timeout. */
@@ -1179,8 +1236,12 @@ export class GrilladoServer {
         setSteps(b, out.plan.steps ?? []);
         if (again) b.rev++;
       });
+      // Plan 010: a new plan's file is named after its title; one that has a file keeps it.
+      this.opts.store.namePlan(s, out.plan.title);
       const file = this.opts.store.writePlan(s.id, out.markdown);
       setPlan(s, { title: out.plan.title, markdown: out.markdown, path: file, openDecisions: out.open });
+      // The decision records it proposes are only written when the user keeps one, and need a project to go in.
+      setRecords(s, s.project ? (out.plan.records ?? []) : []);
       this.planSeen.delete(s.id);
       const timing = planTiming(s);
       if (timing) this.opts.log?.(timing);
@@ -1697,7 +1758,7 @@ export class GrilladoServer {
       if (!md) return this.json(res, 404, { error: "No plan yet" });
       res.writeHead(200, {
         "Content-Type": "text/markdown; charset=utf-8",
-        "Content-Disposition": `attachment; filename="grillado-plan-${s.id}.md"`,
+        "Content-Disposition": `attachment; filename="${downloadName(s.id, this.opts.store.planPath(s.id))}"`,
       });
       return res.end(md);
     }
@@ -1713,6 +1774,16 @@ export class GrilladoServer {
       return this.json(res, 200, this.view(s));
     }
     switch (action) {
+      case "records": {
+        // Plan 010: the user keeps a proposed decision record (it is written into the project) or says it isn't needed.
+        if (!s.plan) throw new Error("Decision records come with the written plan.");
+        const key = String(body?.key ?? "");
+        if (body?.op === "keep") this.opts.store.writeRecord(s, key);
+        else if (body?.op === "dismiss") dismissRecord(s, key);
+        else throw new Error("Unknown action.");
+        this.changed(s);
+        break;
+      }
       case "build": {
         // Plan-to-build loop: the user edits the steps, reopens one, or answers the coding agent's ask.
         if (s.status !== "plated" || !s.plan) throw new Error("Build steps come with the written plan.");

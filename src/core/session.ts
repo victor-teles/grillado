@@ -10,6 +10,7 @@ import type { CommentState } from "./comments.ts";
 import type { PlanIssues, Slice, SplitSource } from "./issues.ts";
 import { type AnswerEdit, answerEdits, blockKey, findDecisionBlocks, overrides, serializeDecision, updateDecisionBlock, userBlocks } from "./decision-block.ts";
 import type { ProjectContext } from "./project-context.ts";
+import type { DecisionRecord } from "./records.ts";
 
 export type SessionStatus =
   | "asking" // waiting for the agent's next round
@@ -139,6 +140,8 @@ export interface Session extends CommentState {
   project?: string;
   /** Absolute Markdown destination for new project sessions. Older sessions keep their data-dir plan. */
   planFile?: string;
+  /** Plan 010: the decision records the plan run proposed, and what the user did with each. */
+  records?: DecisionRecord[];
   /**
    * The plan's tracker links (v1.3 item 2, the spec's "plan.issues"). Kept on the session, not inside
    * `plan`, so a plan rewritten after a reopen keeps its links and re-exports update instead of duplicating.

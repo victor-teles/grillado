@@ -45,6 +45,12 @@ grillado plan comment <id> --quote <text> --text <text> [--json]
   under the 10-minute limit some harnesses put on one command) it prints a waiting status and
   exits 0; run it again. With `--json`, `result` is `ready` or `waiting`.
 - `get`, `list` and `comment` match the MCP tools `get_plan`, `list_plans` and `add_comment`.
+  A written plan's `file` is its Markdown file in the project (`docs/plans/0007-saved-carts.md`),
+  so a plan file can be matched to its id. `get` also gives `records`: the decision records the
+  user kept from the plan, with the file of each (`docs/adr/0003-….md`). Follow them like the plan.
+
+`grillado open [<plan-id>] [--no-open] [--json]` prints the web app's link and opens it (starting
+the app when it isn't running). Give it to a user who says the Grillado tab isn't connected.
 
 The result goes to stdout; hints and errors go to stderr. Exit codes: 0 a result (waiting
 included), 1 a problem at run time (an unknown plan id, a comment on a draft), 2 wrong usage.

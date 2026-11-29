@@ -14,7 +14,7 @@ npx -y grillado plan list --json          # newest first; "draft": true means un
 npx -y grillado plan get <id> --json      # markdown, decisions, open, and build (revision, steps, asks)
 ```
 
-The plan is also a file in the project: `docs/plans/grillado-plan-<id>.md`, unless the user picked another plans folder. It ends with "Build steps" and "Build log"; Grillado writes those two sections, so don't edit them by hand.
+The plan is also a file in the project, named after its title (`docs/plans/0007-saved-carts.md`; older ones are `grillado-plan-<id>.md`), unless the user picked another plans folder. `plan list --json` gives each plan's `file`, so you can find the id of a plan file the user points at. It ends with "Build steps" and "Build log"; Grillado writes those two sections, so don't edit them by hand.
 
 ## The loop
 
@@ -66,6 +66,7 @@ Every `build` reply gives the plan's revision. When the user changed the plan si
 - **Open decisions go back to the user.** Anything in `open` (and the plan's "Open decisions" section) was not decided: ask it with `build ask`.
 - **A draft isn't final.** If `draft` is true, the interview isn't finished; tell the user before building from it.
 - **"In your code"** lists the existing files the work touches, when Grillado read the project.
+- **Decision records stand.** `records` in `plan get --json` are the decisions the user kept as decision records, each with its file (`docs/adr/0003-….md`). Read them, and the project's other records, before building: don't work against one without asking with `build ask`.
 - If something in the plan turns out to be wrong or impossible, say so to the user, and leave a note on that passage so it shows in Grillado:
 
   ```sh

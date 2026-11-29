@@ -27,6 +27,7 @@ import { Provenance } from "./found/Provenance";
 import { AddPlanButton, AddPlanLine, AddPlanLive, addPlanFor } from "./addplan/AddPlan";
 import { useIssues } from "./issues/Issues";
 import { AskCards, BuildTab } from "./build/Build";
+import { RecordsSection, proposedRecords } from "./records/Records";
 import { type FloorItem, unaskedPlanItems } from "../../../src/core/floor.ts";
 import { textHash } from "../../../src/core/text-hash.ts";
 
@@ -56,7 +57,7 @@ export interface PlanSeed {
   context: string;
 }
 
-export function PlanView({ session, act, agentName, agentNameOf, banner, mcp, onNewPlan }: { session: SessionView; act: Act; agentName: string; agentNameOf?: (id: string) => string; banner?: ReactNode; mcp: McpLaunch; onNewPlan?: (seed: PlanSeed) => void }) {
+export function PlanView({ session, act, agentName, agentNameOf, banner, mcp, cli, onNewPlan }: { session: SessionView; act: Act; agentName: string; agentNameOf?: (id: string) => string; banner?: ReactNode; mcp: McpLaunch; /** How a shell runs this build of Grillado, for the Build tab's request. */ cli: string; onNewPlan?: (seed: PlanSeed) => void }) {
   const plan = session.plan!;
   const mobile = useMobile();
   const waiting = session.status !== "plated" ? (plan.waiting ?? []) : [];
@@ -317,6 +318,8 @@ export function PlanView({ session, act, agentName, agentNameOf, banner, mcp, on
           <span className="ptab-ct">
             {mobile && counts.open ? null : counts.total}
             {counts.open ? <span className="ptab-open">{mobile ? "· " : " · "}{counts.open} open</span> : null}
+            {/* Plan 010: decision records waiting for a keep or a "not needed". */}
+            {!counts.open && proposedRecords(session).length ? <span className="ptab-open"> · {fmt(COPY.recordsTab, { n: proposedRecords(session).length })}</span> : null}
           </span>
         </>
       ),
@@ -542,7 +545,7 @@ export function PlanView({ session, act, agentName, agentNameOf, banner, mcp, on
           ) : null}
         </div>
         <div id="ppanel-build" role="tabpanel" aria-labelledby="ptab-build" hidden={tab !== "build"} className="dtab">
-          {tab === "build" ? <BuildTab session={session} act={act} /> : null}
+          {tab === "build" ? <BuildTab session={session} act={act} request={{ cli, dataDir: mcp.env?.GRILLADO_HOME }} /> : null}
         </div>
       </div>
           {cm.overlay}
@@ -858,6 +861,7 @@ function DecisionsTab({
           {saved}
         </p>
       ) : null}
+      <RecordsSection session={session} act={act} label={label} />
       {openKeys.length ? (
         <section className="dgrp-open" aria-labelledby="still-open">
           <h2 id="still-open">

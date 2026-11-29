@@ -31,8 +31,16 @@
     in the browser: it escapes the diagram's text, writes no scripts or HTML labels, and Grillado
     turns its links and images off, so a diagram can't be clicked through or fetch anything.
   - Previews are saved with the session, and the source of each preview you chose is written
-    into the plan file as a fenced code block. Nothing is written anywhere else in your project.
+    into the plan file as a fenced code block. A preview writes nothing else in your project.
   - "Show me another" is one more agent run with tools off, like a comment reply.
+- **What Grillado writes in your project.** Two kinds of file, both Markdown, and nothing else:
+  - The plan, in the plans folder (`docs/plans` unless you set another), named by Grillado from
+    the plan's title and the folder's numbering.
+  - A decision record, only when you click **Keep in the project** on one the plan proposed. It
+    goes in the project's decision records folder (`docs/adr` unless the project already has
+    one of the usual folders) as the next numbered file. The agent wrote its title and its one
+    to three sentences; the folder and the file name are Grillado's. A record never replaces a
+    file, and a folder that leads outside the project through a link is refused.
 - **Building from a plan.** `grillado build` and the `build_*` MCP tools only read and write
   Grillado's own data: the session, and the "Build steps" and "Build log" sections at the end of
   the plan file. They run nothing and write no other file. A coding agent can report progress,
@@ -53,6 +61,10 @@
 - While the web app runs it writes `server.json` (port and token, mode 0600) in the data dir, so
   `grillado mcp` and `grillado plan start` can link straight to the new session. It is removed on
   exit.
+- `grillado open` prints the running app's link, token included, to your own terminal: the same
+  link the app prints when it starts, read from `server.json`. A browser that isn't connected is
+  told to run that command and gets nothing else: no token, path or data dir is in a reply to a
+  request without the token.
 - `grillado plan start` starts the web app in the background when it isn't running, on
   `127.0.0.1` like any other run, with `--exit-when-idle`: it quits after 30 minutes with no
   browser open and nothing running. The `grillado plan` commands never answer questions or

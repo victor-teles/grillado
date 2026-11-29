@@ -97,6 +97,13 @@ export const CitationSchema = z.object({
   questionId: DecisionKey,
 });
 
+/** Plan 010: a proposed decision record. Its file name and folder are Grillado's, never the agent's. */
+export const RecordReplySchema = z.object({
+  title: z.string().min(1).max(160),
+  text: z.string().min(1).max(1500),
+  decisions: z.array(DecisionKey).max(20),
+});
+
 export const PlanReplySchema = z.object({
   type: z.literal("plan"),
   title: z.string().min(1).max(200),
@@ -114,6 +121,8 @@ export const PlanReplySchema = z.object({
   /** The build steps (plan-to-build loop): thin end-to-end slices, each with a check that tells it is done. */
   // Lenient: a bad step is dropped; a plan with none gets the repair pass once (engine.ts) and is kept either way.
   steps: lenient(z.object({ title: z.string().min(1).max(300), done: z.string().max(600) }), 30),
+  /** Plan 010: the few decisions worth a decision record. Lenient: a bad one is dropped, and most plans have none. */
+  records: lenient(RecordReplySchema, 5),
 });
 
 /** A plan from an agent that can read the project: it lists the files the work touches. */
@@ -213,7 +222,7 @@ export type ReplyQuestion = Omit<Question, "options"> & { options: (Omit<Option,
 export type RoundReply = Omit<z.infer<typeof RoundReplySchema>, "questions"> & { questions: ReplyQuestion[]; findings?: z.infer<typeof FindingReplySchema>[] };
 export type AnotherOptionReply = z.infer<typeof AnotherOptionReplySchema>;
 export type GroundedRoundReply = z.infer<typeof GroundedRoundReplySchema>;
-export type PlanReply = Omit<z.infer<typeof PlanReplySchema>, "steps"> & { steps?: { title: string; done: string }[]; touches?: z.infer<typeof TouchSchema>[] };
+export type PlanReply = Omit<z.infer<typeof PlanReplySchema>, "steps" | "records"> & { steps?: { title: string; done: string }[]; records?: z.infer<typeof RecordReplySchema>[]; touches?: z.infer<typeof TouchSchema>[] };
 export type CommentReply = z.infer<typeof CommentReplySchema>;
 export type EditReply = z.infer<typeof EditReplySchema>;
 export type DiagramReply = z.infer<typeof DiagramReplySchema>;

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { UsageError } from "./args.ts";
 import { canOpenBrowser, openBrowser } from "./open.ts";
-import { MAX_COMMENT, MAX_CONTEXT, MAX_IDEA, MAX_QUOTE, PLAN_ID, agentFor, commentOnPlan, getPlan, listPlans, loadPlan, sessionUrl, startPlan } from "./plans.ts";
+import { MAX_COMMENT, MAX_CONTEXT, MAX_IDEA, MAX_QUOTE, PLAN_ID, agentFor, appUrl, commentOnPlan, getPlan, listPlans, loadPlan, sessionUrl, startPlan } from "./plans.ts";
 import { Store, defaultDataDir, resolvePlansDir } from "./store.ts";
 
 export const PLAN_HELP = `Usage: grillado plan start <idea> [--context <text>] [--context-file <path>] [--path <dir>]
@@ -103,9 +103,10 @@ export interface PlanCommandEnv {
   node?: string;
   /** How to start the web app, for messages. */
   appLine: (dataDir: string) => string;
-  /** Tests: don't open a browser, and how often `wait` looks. */
+  /** Tests: don't open a browser, how often `wait` looks, and how long a started app gets to come up. */
   open?: (url: string) => void;
   pollMs?: number;
+  startMs?: number;
 }
 
 /** Runs `grillado plan …`; returns the exit code. Throws UsageError for wrong usage. */
@@ -228,10 +229,10 @@ export async function startApp(c: PlanCommandEnv, store: Store, cwd: string): Pr
   } catch {
     return null;
   }
-  const end = Date.now() + APP_START_MS;
+  const end = Date.now() + (c.startMs ?? APP_START_MS);
   while (Date.now() < end) {
-    const info = store.readServerInfo();
-    if (info) return `http://127.0.0.1:${info.port}/?t=${info.token}`;
+    const url = appUrl(store);
+    if (url) return url;
     await new Promise((r) => setTimeout(r, 100));
   }
   return null;

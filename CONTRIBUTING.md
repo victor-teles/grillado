@@ -7,6 +7,8 @@ bun install
 npm run build      # web (Vite) + CLI (esbuild) + bundle content check
 bun test test/     # unit and integration tests with fake agent CLIs
 node e2e/run.mjs   # packs, installs, and drives the UI in headless Chrome (CHROME_PATH)
+npm run e2e        # every browser suite; CI runs this on pull requests and before a publish
+node scripts/readme-shots.mjs   # retake the README's screenshots (docs/img) after a UI change
 ```
 
 See `THIRD_PARTY_NOTICES.md` for licenses of adapted material.
@@ -15,8 +17,8 @@ See `THIRD_PARTY_NOTICES.md` for licenses of adapted material.
 
 The [publish workflow](.github/workflows/publish.yml) runs when a `v*` tag is pushed.
 It checks that the tag matches `package.json`, installs from the Bun lockfile, runs
-the typecheck and tests, builds the web app and CLI, and tests the installed package
-in Chrome before publishing with provenance. Stable versions use `latest`;
+the typecheck and tests, builds the web app and CLI, and runs every browser suite
+(the installed package included) in Chrome before publishing with provenance. Stable versions use `latest`;
 prerelease versions such as `0.2.0-beta.1` use `next`.
 Running the workflow manually verifies the build and package without publishing.
 The test steps have separate time limits so a stuck test fails promptly.

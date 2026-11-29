@@ -86,6 +86,8 @@ const selectText = (pg, text) =>
 const planMd = (pg) => pg.evaluate(async () => (await fetch(`/api/sessions/${location.pathname.split("/").pop()}/plan.md`)).text());
 const pointer = (pg) => pg.evaluate(() => dispatchEvent(new PointerEvent("pointerdown")));
 async function axe(pg, name) {
+  // A sheet or a rail still fading in reads as low contrast.
+  await settle(pg);
   const r = await new AxeBuilder({ page: pg }).analyze();
   check(`axe: ${name}`, r.violations.length === 0, r.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.html?.slice(0, 160) ?? ""}`).join("; "));
 }
@@ -138,8 +140,9 @@ const anc = (pg) =>
     }),
   );
 const ancText = (list) => list.map((a) => a.text).join("");
+// The plan is saved in the project folder (docs/plans/0001-<its title>.md), which is this run's home.
 const planFile = (home) => {
-  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name === "plan.md" ? [path.join(d, e.name)] : []));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /^\d{4}-.+\.md$/.test(e.name) && path.basename(d) === "plans" ? [path.join(d, e.name)] : []));
   return walk(home)[0];
 };
 /** Edit plan.md the way another editor would: Problem's paragraph only, never the title. */

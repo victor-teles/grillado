@@ -257,7 +257,7 @@ try {
   await p.keyboard.press("Enter");
   await p.getByTestId("plan").waitFor({ timeout: 15000 });
   const saved = (() => { try { return readdirSync(path.join(project, "notes", "plans")); } catch { return []; } })();
-  check("its plan is saved in the chosen folder", saved.some((f) => /^grillado-plan-.*\.md$/.test(f)), saved.join(","));
+  check("its plan is saved in the chosen folder", saved.some((f) => /^0001-[a-z0-9-]+\.md$/.test(f)), saved.join(","));
   await p.goto(srv3.url);
   await pchip.waitFor();
   check("Home stays on the chosen project after a reload", (await pchip.innerText()).includes("Reads recipes"));

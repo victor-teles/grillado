@@ -8,6 +8,7 @@ import path from "node:path";
 import { UsageError } from "../src/cli/args.ts";
 import { checkPlanArgs, runPlan } from "../src/cli/plan-command.ts";
 import { checkBuildArgs, runBuild } from "../src/cli/build-command.ts";
+import { runOpen } from "../src/cli/open-command.ts";
 import { getPlan, listPlans } from "../src/cli/plans.ts";
 import { loadSkills, parseSkill, runSkills } from "../src/cli/skills-command.ts";
 import { GrilladoServer } from "../src/cli/server.ts";
@@ -99,7 +100,7 @@ describe("the skill text matches the CLI", () => {
     const stub = readFileSync(path.join(ROOT, "skills", "grillado", "SKILL.md"), "utf8");
     const s = parseSkill(stub, "x");
     expect(s.name).toBe("grillado");
-    for (const phrase of ["help me plan", "let's plan", "write a spec", "docs/plans/grillado-plan-"]) expect(s.description).toContain(phrase);
+    for (const phrase of ["help me plan", "let's plan", "write a spec", "a file in docs/plans"]) expect(s.description).toContain(phrase);
     expect(stub).toMatch(/^allowed-tools: Bash\(grillado:\*\), Bash\(npx grillado:\*\), Bash\(npx -y grillado:\*\)$/m);
     expect(s.body).toContain("npx -y grillado skills get plan");
     expect(s.body.split("\n").length).toBeLessThan(30);
@@ -292,6 +293,85 @@ describe("an app started for the agent", () => {
     await server.listen();
     await new Promise((r) => setTimeout(r, 400));
     expect(quit).toBe(0);
+  });
+});
+
+// Plan 009: the way back into the web app when the browser lost its cookie, or an agent started the app.
+describe("grillado open", () => {
+  async function running() {
+    const store = tempStore();
+    const web = mkdtempSync(path.join(os.tmpdir(), "grillado-web-"));
+    writeFileSync(path.join(web, "index.html"), "<!doctype html>");
+    const server = new GrilladoServer({ adapters: [], store, webDir: web, port: 0, strictPort: true });
+    servers.push(server);
+    await server.listen();
+    return { store, server };
+  }
+  const get = (url: string) =>
+    new Promise<http.IncomingMessage>((resolve, reject) => http.get(url, (res) => (res.resume(), resolve(res))).on("error", reject));
+
+  test("prints the running app's link, which a browser with no cookie can use", async () => {
+    const { store, server } = await running();
+    const { c, env } = base(store);
+    expect(await runOpen(["--no-open", "--json"], env)).toBe(0);
+    const r = JSON.parse(c.o.out);
+    expect(r).toEqual({ url: `http://127.0.0.1:${server.port}/?t=${server.token}`, opened: false, app: "running" });
+    // The link trades its token for the cookie and lands on Home.
+    const res = await get(r.url);
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe("/");
+    expect(String(res.headers["set-cookie"])).toContain(server.token);
+  });
+
+  test("with a plan id it opens that plan in the browser", async () => {
+    const { store, server } = await running();
+    const plated = platedSession(store);
+    const opened: string[] = [];
+    const { c, env } = base(store, { open: (url) => void opened.push(url) });
+    expect(await runOpen([plated.id], env)).toBe(0);
+    const url = `http://127.0.0.1:${server.port}/s/${plated.id}?t=${server.token}`;
+    expect(c.o.out).toBe(`${url}\n`);
+    expect(opened).toEqual([url]);
+    const res = await get(url);
+    expect(res.headers.location).toBe(`/s/${plated.id}`);
+  });
+
+  test("with no app running it starts one in the background", async () => {
+    const store = tempStore();
+    const project = mkdtempSync(path.join(os.tmpdir(), "grillado-proj-"));
+    const env = { ...fakeEnv(fakeBinDir(["claude"])), GRILLADO_HOME: store.dir, GRILLADO_IDLE_MS: "60000", GRILLADO_WEB_DIR: mkdtempSync(path.join(os.tmpdir(), "grillado-web-")) };
+    const { c, env: cmd } = base(store, { cwd: project, env, cliFile: path.join(ROOT, "src", "cli", "main.ts") });
+    expect(await runOpen(["--no-open", "--json"], cmd)).toBe(0);
+    const info = store.readServerInfo()!;
+    pids.push(info.pid);
+    expect(JSON.parse(c.o.out)).toEqual({ url: `http://127.0.0.1:${info.port}/?t=${info.token}`, opened: false, app: "started" });
+  }, 30_000);
+
+  test("an app that can't be started is a problem, with how to start it", async () => {
+    const store = tempStore();
+    // No CLI file to run: nothing comes up.
+    const { c, env } = base(store, { cliFile: path.join(os.tmpdir(), "no-such-cli.js"), startMs: 300 });
+    expect(await runOpen(["--no-open"], env)).toBe(1);
+    expect(c.o.out).toBe("");
+    expect(c.o.err).toContain("npx grillado");
+  });
+
+  test("an unknown plan is a problem; a bad id or option is wrong usage", async () => {
+    const { store } = await running();
+    const { c, env } = base(store);
+    expect(await runOpen(["2026-10-26-1a2b3c4d", "--no-open"], env)).toBe(1);
+    expect(c.o.err).toContain('No plan with id "2026-10-26-1a2b3c4d"');
+    expect(c.o.err).toContain("grillado plan list");
+    expect(c.o.out).toBe("");
+    await expect(runOpen(["../etc"], env)).rejects.toBeInstanceOf(UsageError);
+    await expect(runOpen(["--port", "1"], env)).rejects.toBeInstanceOf(UsageError);
+    await expect(runOpen([platedSession(store).id, platedSession(store).id], env)).rejects.toBeInstanceOf(UsageError);
+  });
+
+  test("--help prints the usage", async () => {
+    const { c, env } = base(tempStore());
+    expect(await runOpen(["--help"], env)).toBe(0);
+    expect(c.o.out).toContain("grillado open [<plan-id>]");
   });
 });
 

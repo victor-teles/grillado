@@ -127,6 +127,8 @@ Commands:
                       (grillado plan --help).
   build               Build a plan step by step from your coding agent's shell: next, start, done,
                       ask, wait, withdraw (grillado build --help).
+  open                Open the running web app in the browser, or start it; with a plan id, open
+                      that plan (grillado open --help).
   skills              Instructions for coding agents that match this version
                       (grillado skills get plan).
   mcp                 Run an MCP server over stdio for your coding agent: list and read plans

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
@@ -172,6 +173,78 @@ describe("session API with a fake CLI", () => {
     expect(store.load(view.id)?.projectContext).toBeUndefined();
   });
 
+  // Plan 010: the plan's file is named after its title, and decision records are written only when kept.
+  test("plating names the plan file and proposes decision records; keeping one writes it, dismissing one doesn't", async () => {
+    const project = mkdtempSync(path.join(os.tmpdir(), "grillado-project-"));
+    const { server, store } = await start({ launchDir: project }, { ...fakeEnv(fakeBinDir(["claude"])), FAKE_RECORDS: "bad" });
+    const h = { "x-grillado-token": server.token, "content-type": "application/json" };
+    const api = async (method: string, p: string, body?: unknown) => {
+      const r = await request(server.port, { method, path: p, headers: h, body });
+      return { status: r.status, json: JSON.parse(r.body) };
+    };
+    const id = (await api("POST", "/api/sessions", { idea: "A shared shopping list" })).json.id;
+    const idle = (status: string) => waitFor(async () => {
+      const v = (await api("GET", `/api/sessions/${id}`)).json;
+      return !v.busy && v.status === status ? v : undefined;
+    });
+    const accept = (v: any) => v.rounds.at(-1).questions.map((q: any) => ({ questionId: q.key, optionId: q.recommendedOptionId, accepted_recommendation: true }));
+    await api("POST", `/api/sessions/${id}/answers`, { round: 1, answers: accept(await idle("answering")) });
+    await api("POST", `/api/sessions/${id}/answers`, { round: 2, answers: accept(await idle("answering")) });
+    await idle("confirm");
+    await api("POST", `/api/sessions/${id}/confirm`);
+    const plated = await idle("plated");
+
+    const plans = path.join(project, "docs", "plans");
+    expect(readdirSync(plans)).toEqual(["0001-a-shared-shopping-list.md"]);
+    expect(plated.planPath).toBe(path.join(plans, "0001-a-shared-shopping-list.md"));
+    // Of the four the agent sent, one was a record; nothing is in the project yet.
+    expect(plated.records).toEqual([{ key: "keep-the-list-on-the-device-first", title: "Keep the list on the device first", text: expect.stringContaining("no signal"), decisions: ["scope"], state: "proposed" }]);
+    expect(existsSync(path.join(project, "docs", "adr"))).toBe(false);
+
+    expect((await api("POST", `/api/sessions/${id}/records`, { op: "keep", key: "nope" })).status).toBe(400);
+    const kept = await api("POST", `/api/sessions/${id}/records`, { op: "keep", key: "keep-the-list-on-the-device-first" });
+    expect(kept.status).toBe(200);
+    const file = path.join(project, "docs", "adr", "0001-keep-the-list-on-the-device-first.md");
+    expect(kept.json.records[0]).toMatchObject({ state: "written", file });
+    expect(readFileSync(file, "utf8")).toContain("From the plan [Plan: A shared shopping list](../plans/0001-a-shared-shopping-list.md).");
+    expect(store.load(id)!.records![0].state).toBe("written");
+    expect((await api("POST", `/api/sessions/${id}/records`, { op: "dismiss", key: "keep-the-list-on-the-device-first" })).status).toBe(400);
+    expect(readdirSync(path.join(project, "docs", "adr"))).toHaveLength(1);
+
+    // The download carries the file's own name.
+    const dl = await request(server.port, { path: `/api/sessions/${id}/plan.md`, headers: h });
+    expect(dl.headers["content-disposition"]).toBe('attachment; filename="0001-a-shared-shopping-list.md"');
+  });
+
+  // Plan 009: Home already named a linked worktree after its repository; the session and Recent said its folder.
+  test("a linked worktree goes by its repository's name on Home, in the session and in Recent", async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), "grillado-wt-"));
+    const repo = path.join(tmp, "proj");
+    mkdirSync(repo);
+    const git = (args: string[], cwd: string) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd });
+    git(["init", "-q"], repo);
+    git(["commit", "-q", "--allow-empty", "-m", "x"], repo);
+    const wt = path.join(tmp, "t3-c5569690-3dbc0de885c80d3c");
+    git(["worktree", "add", "-q", "-b", "side", wt], repo);
+
+    const { server } = await start({ launchDir: wt });
+    const h = { "x-grillado-token": server.token, "content-type": "application/json" };
+    const api = async (method: string, p: string, body?: unknown) => JSON.parse((await request(server.port, { method, path: p, headers: h, body })).body);
+    const created = await api("POST", "/api/sessions", { idea: "A grilling recipe app" });
+    const session = await waitFor(async () => {
+      const v = await api("GET", `/api/sessions/${created.id}`);
+      return !v.busy && v.status === "answering" ? v : undefined;
+    });
+    expect(session.codeRead).toBe(true);
+    expect(path.basename(session.readRoot)).toBe("t3-c5569690-3dbc0de885c80d3c");
+    expect(session.readName).toBe("proj");
+
+    const state = await api("GET", "/api/state");
+    expect(state.project.name).toBe("proj");
+    expect(state.project.known[0].name).toBe("proj");
+    expect(state.sessions.find((x: any) => x.id === created.id).project.name).toBe("proj");
+  });
+
   test("idea → rounds → confirm → plan.md on disk; restore after restart (AC14)", async () => {
     const env = fakeEnv(fakeBinDir(["claude"]));
     const project = mkdtempSync(path.join(os.tmpdir(), "grillado-project-"));
@@ -200,7 +273,8 @@ describe("session API with a fake CLI", () => {
     await api("POST", `/api/sessions/${id}/confirm`);
     s = await idle("plated");
     expect(s.plan.path).toBe(store.planPath(id));
-    expect(s.plan.path).toBe(path.join(project, "docs", "plans", `grillado-plan-${id}.md`));
+    // Plan 010: named after its title, the first in its folder.
+    expect(s.plan.path).toBe(path.join(project, "docs", "plans", "0001-a-grilling-recipe-app.md"));
     expect(store.load(id)?.project).toBe(project);
     expect(existsSync(path.join(store.sessionDir(id), "plan.md"))).toBe(false);
     const md = await request(server.port, { path: `/api/sessions/${id}/plan.md`, headers: h });

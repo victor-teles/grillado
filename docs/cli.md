@@ -8,6 +8,22 @@ A browser tab opens. Describe the idea, answer rounds of questions (number keys 
 sends, the recommendation is preselected), confirm the decisions, and get a `plan.md` that cites
 the answer behind every decision.
 
+## Getting back in
+
+The link Grillado prints when it starts carries a token, and the browser keeps it only until it
+is closed. If a tab says "This window isn’t connected", or your coding agent started Grillado for
+you and you never saw a link, run:
+
+```sh
+npx grillado open            # the running app, or a new one started in the background
+npx grillado open <plan-id>  # straight to one plan (ids: npx grillado plan list)
+```
+
+It opens the browser and prints the link. `--no-open` only prints it; `--json` gives
+`{ "url", "opened", "app" }`. If you run Grillado with `--data-dir` or `$GRILLADO_HOME`, give
+`open` the same one: that is how it finds the running app. An app it starts quits after 30 minutes with no browser open and
+nothing running.
+
 ## Seeing options before you choose
 
 When a question's options differ in how something looks, how a caller would use it, or how its
@@ -22,8 +38,11 @@ to six per question. The source of each preview you chose is saved in the plan u
 ## Building from a plan
 
 A written plan has a **Build** tab: its build steps, each with a check that tells it is done.
-Your coding agent works through them with `grillado build` (see [agents.md](agents.md)) and the
-tab shows what it started, what it finished and what it verified.
+Until your coding agent reports its first step, the tab shows the request to paste into it:
+"Build the Grillado plan <id>. First run `npx -y grillado skills get build` and follow it." That
+works in any agent with a shell, with nothing to set up. The agent then works through the steps
+with `grillado build` (see [agents.md](agents.md)) and the tab shows what it started, what it
+finished and what it verified.
 
 - Edit a step's title or done check, move it with the arrows or Alt+↑ / Alt+↓, add one, remove
   one. Reopen a step the agent marked done when it isn't.
@@ -33,10 +52,31 @@ tab shows what it started, what it finished and what it verified.
   While a question is waiting, the browser tab's title says so and Home marks the plan.
 - Send to issues uses the build steps: one issue per step.
 
+## Your project's own words and decisions
+
+When the project keeps a glossary (`CONTEXT.md` or `GLOSSARY.md` at the top, with a
+`CONTEXT-MAP.md` or `GLOSSARY-MAP.md` when it has several) or decision records (`docs/adr`), an
+agent that reads the project starts there. It uses the glossary's words, and when your idea goes
+against a decision record it asks you which holds and names the record. A project without these
+files is asked nothing about them.
+
+A plan can come with **decision records**: the few decisions that are hard to reverse, would
+surprise someone later, and came from a real trade-off. Most plans have none. They are listed at
+the top of the plan's **Decisions** tab, each with the answers it rests on:
+
+- **Keep in the project** saves it as the next `NNNN-<title>.md` in the project's decision records
+  folder: the one it already has (`docs/adr`, `docs/adrs`, `docs/decisions`, `doc/adr` or `adr`),
+  else a new `docs/adr`. It is a title, one to three sentences, and a link to the plan.
+- **Not needed** drops it. Nothing is saved until you keep one, and a kept record never replaces
+  a file.
+
 ## Where plans are saved
 
-Run Grillado from your project folder. New plans are saved as
-`docs/plans/grillado-plan-<session-id>.md` in that folder, so you can commit them with your code.
+Run Grillado from your project folder. A plan is saved there when it is written, named after its
+title and numbered in the order plans were written: `docs/plans/0007-saved-carts.md`. The number
+follows the folder's highest one, in the width the folder already uses. Once a plan has a file,
+its name stays, even when its title changes. Plans written by earlier versions keep their
+`grillado-plan-<id>.md` names.
 
 To plan for another project without restarting, click the project name in the composer and pick a
 project you planned in before, or type its folder under **Other folder**. The same menu has
@@ -69,5 +109,5 @@ session. Explicit context and current answers take precedence. Use `--no-scan` o
 
 Requires Node.js 22 or newer.
 
-Agent-facing commands (`grillado plan`, `grillado skills`, `grillado mcp`) are described in
-[agents.md](agents.md).
+Agent-facing commands (`grillado plan`, `grillado build`, `grillado skills`, `grillado mcp`) are
+described in [agents.md](agents.md).

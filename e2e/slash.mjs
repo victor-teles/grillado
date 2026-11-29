@@ -12,6 +12,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
 import { quiet, until } from "./wait.mjs";
 
+// The end of the document in the Markdown editor: ⌘↓ on a Mac, Ctrl+End elsewhere.
+const DOC_END = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WORK = mkdtempSync(path.join(os.tmpdir(), "grillado-sl-"));
 const NODE = process.execPath;
@@ -102,7 +104,7 @@ const options = (pg) => pg.$$eval(".slm [role=option], .msm [role=option]", (els
 async function newLine(pg) {
   await pg.locator(".doc .blk[data-block=para] p").first().click();
   await pg.locator(TA).waitFor();
-  await pg.keyboard.press("Control+End");
+  await pg.keyboard.press(DOC_END);
   await pg.keyboard.press("Enter");
   await pg.keyboard.press("Enter");
 }
@@ -316,7 +318,7 @@ try {
     const cm = pg.locator(".doc-raw .cm-content");
     await cm.waitFor();
     await cm.click();
-    await pg.keyboard.press("Control+End");
+    await pg.keyboard.press(DOC_END);
     await pg.keyboard.press("Enter");
     await pg.keyboard.press("Enter");
     await pg.keyboard.type("/dif");

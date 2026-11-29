@@ -328,14 +328,17 @@ try {
         const view = document.querySelector(".cm-content").cmView?.view;
         void view;
       });
+      // The Markdown editor binds the platform's own keys: ⌘ on a Mac (where Ctrl+B moves the caret), Ctrl elsewhere.
+      const mac = process.platform === "darwin";
+      const mod = mac ? "Meta" : "Control";
       await cm.click();
-      await pg.keyboard.press("Control+End");
+      await pg.keyboard.press(mac ? "Meta+ArrowDown" : "Control+End");
       await pg.keyboard.type("\n\nplain words");
       for (let i = 0; i < 5; i++) await pg.keyboard.press("Shift+ArrowLeft");
-      await pg.keyboard.press("Control+b");
+      await pg.keyboard.press(`${mod}+b`);
       await pg.waitForTimeout(100);
       check("⌘B bolds in the Markdown view", (await cm.textContent()).includes("plain **words**"));
-      await pg.keyboard.press("Control+i");
+      await pg.keyboard.press(`${mod}+i`);
       await pg.waitForTimeout(100);
       check("⌘I italicizes in the Markdown view", /plain \*\*\*words\*\*\*|plain \*\*\*words\*\*\*/.test(await cm.textContent()), (await cm.textContent()).slice(-40));
       // ⌘⌥M in the Markdown view says where commenting works.

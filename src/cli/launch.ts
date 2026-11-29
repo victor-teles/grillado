@@ -44,6 +44,15 @@ export function mcpLaunch(cliFile: string, dataDir: string, home = os.homedir(),
   return { command, args, ...(dir ? { env: { GRILLADO_HOME: dir } } : {}), line: [command, ...args].map(shellQuote).join(" ") };
 }
 
+/**
+ * How a shell runs this build's commands (`<cli> skills get build`, `<cli> open`): `npx -y grillado`
+ * for an installed package, the absolute node and cli.js of a checkout otherwise. Plan 009.
+ */
+export function cliLine(cliFile: string, node = process.execPath): string {
+  const [command, args] = runner(cliFile, node);
+  return [command, ...args].map(shellQuote).join(" ");
+}
+
 /** The shell line that starts the web app with the same build and data dir (start_plan's app-closed hint). */
 export function appLine(cliFile: string, dataDir: string, home = os.homedir(), node = process.execPath): string {
   const [command, args] = runner(cliFile, node);

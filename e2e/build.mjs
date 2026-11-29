@@ -4,10 +4,12 @@
 // answered with number keys and Enter, and the answer becomes a cited line in the plan and comes back
 // from `build wait`; a withdrawn ask is never a decision; the tab title and Home's Recent show a
 // waiting agent; steps can be edited, moved by keyboard, added, removed and reopened; `build` replies
-// say what changed in the plan. Fake agent CLIs; dark, light, 390px; axe.
+// say what changed in the plan. Until the agent reports anything, the Build tab gives the request to
+// paste into it (plan 009). The plan file is named after its title, and a proposed decision record
+// is written into the project only when kept (plan 010). Fake agent CLIs; dark, light, 390px; axe.
 //   CHROME_PATH=… node e2e/build.mjs        (SHOTS=<dir> also saves screenshots)
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
@@ -41,9 +43,9 @@ const started = new Set();
 process.on("exit", () => {
   for (const c of started) if (c.exitCode === null) c.kill("SIGKILL");
 });
-async function server() {
+async function server(extra = {}) {
   const home = mkdtempSync(path.join(WORK, "home-"));
-  const env = { PATH: `${fakeBins(["claude"])}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home };
+  const env = { PATH: `${fakeBins(["claude"])}:${path.dirname(NODE)}:/usr/bin:/bin`, HOME: home, GRILLADO_HOME: path.join(home, ".grillado"), FAKE_STATE_DIR: home, ...extra };
   const child = spawn(NODE, [CLI, "--no-open", "--no-scan"], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
   started.add(child);
   let out = "";
@@ -108,7 +110,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 try {
   for (const theme of ["dark", "light"]) {
     const srv = await server();
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: theme, permissions: ["clipboard-read", "clipboard-write"] });
     await ctx.addInitScript((t) => { try { localStorage.setItem("grillado-theme", t); } catch {} }, theme);
     const pg = await ctx.newPage();
     const id = await plate(pg, srv.url);
@@ -118,6 +120,18 @@ try {
     await tab.click();
     await steps(pg).first().waitFor();
     check(`${theme}: each step has a title and a done check`, (await steps(pg).count()) === 3 && /1\. Build scope: Yes, one core flow/.test(await steps(pg).first().innerText()) && /Done when: The scope choice works end to end/.test(await steps(pg).first().innerText()));
+    // ---- plan 009: what to paste into the coding agent, until it reports anything
+    const start = pg.getByTestId("build-start");
+    const request = (await pg.getByTestId("build-request").innerText()).trim();
+    const local = `${NODE} ${CLI}`;
+    check(`${theme}: an untouched plan shows the request to paste into the coding agent`, (await start.isVisible()) && (await start.innerText()).includes("Paste this into your coding agent to start"));
+    check(`${theme}: the request names the plan and the instructions to load, run with this build`, request.startsWith(`Build the Grillado plan ${id}. First run \`${local} skills get build\` and follow it.`) && request.includes(`Use \`${local}\` wherever it says \`npx -y grillado\`.`), request);
+    check(`${theme}: the command the request names works`, srv.cli("skills", "get", "build").includes("grillado build next"));
+    const copyBtn = start.getByRole("button", { name: "Copy the request" });
+    await copyBtn.focus();
+    await pg.keyboard.press("Enter");
+    await until(async () => (await pg.evaluate(() => navigator.clipboard.readText())) === request, "request copied", 4000).catch(() => {});
+    check(`${theme}: Copy, from the keyboard, puts exactly the request on the clipboard`, (await pg.evaluate(() => navigator.clipboard.readText())) === request);
     await axe(pg, `${theme} Build tab`);
     await shot(pg, `build-tab-${theme}`);
     if (theme === "light") {
@@ -135,6 +149,7 @@ try {
     srv.cli("build", "start", id);
     await until(async () => (await steps(pg).first().innerText()).includes("In progress"), "step 1 in progress", 8000);
     check("a step the agent starts shows In progress, with no reload", (await tab.innerText()).includes("0/3"));
+    check("once the agent reports, the request to paste is gone", (await pg.getByTestId("build-start").count()) === 0);
     check("and the plan file marks it started", planFile(srv).includes("- [~] 1. Build scope: Yes, one core flow (started)"));
 
     // ---- an ask: pinned card, answered by number key and Enter
@@ -260,6 +275,13 @@ try {
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const mp = await m.newPage();
   const id = await plate(mp, srv.url);
+  await mp.getByRole("tab", { name: /^Build/ }).tap();
+  const mstart = mp.getByTestId("build-start");
+  await mstart.waitFor();
+  check("390px: the request to paste fits the screen, with a 44px copy button", (await noScroll(mp)) && (await mstart.evaluate((c) => c.getBoundingClientRect().right <= innerWidth)) && (await mstart.getByRole("button").evaluate((b) => b.getBoundingClientRect().height >= 44)));
+  await axe(mp, "phone Build tab with the request");
+  await shot(mp, "build-start-phone");
+  await mp.getByRole("tab", { name: /^Document/ }).tap();
   srv.cli("build", "start", id);
   srv.cli("build", "ask", id, "--key", "ask-storage", "--title", "Where should the list be stored when a phone is offline?", "--option", "file=A file on disk", "--option", "db=A small database", "--suggest", "file", "--no-open");
   const mcard = mp.getByTestId("ask-card");
@@ -279,7 +301,69 @@ try {
   await shot(mp, "build-tab-phone");
   await axe(mp, "phone Build tab");
   await m.close();
+
+  // ---------------------------------------------------------------- plan 009: the way back in
+  // A browser with no cookie (it was closed, or a coding agent started the app): the screen names
+  // the command, and the link that command prints opens the app.
+  const lost = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const lp = await lost.newPage();
+  await lp.goto(new URL(`/s/${id}`, srv.url).href);
+  await lp.getByRole("heading", { name: "This window isn’t connected" }).waitFor({ timeout: 8000 });
+  const lockedText = await lp.getByRole("main").innerText();
+  check("a browser with no cookie is told to run grillado open, not to find a terminal link", lockedText.includes("Run this in a terminal to open Grillado again.") && lockedText.includes("npx grillado open") && !/printed/.test(lockedText), lockedText);
+  await axe(lp, "not connected");
+  await shot(lp, "not-connected");
+  const home = srv.cli("open", "--no-open").trim();
+  check("grillado open prints the running app’s link", home === srv.url, home);
+  await lp.goto(home);
+  await lp.locator("textarea.tx").waitFor({ timeout: 8000 });
+  check("that link opens Home in the browser that had no cookie", !new URL(lp.url()).search && (await lp.getByRole("heading", { name: "This window isn’t connected" }).count()) === 0);
+  const planLink = srv.json("open", id, "--no-open").url;
+  await lp.goto(planLink);
+  await lp.getByTestId("plan").waitFor({ timeout: 8000 });
+  check("grillado open <plan> opens that plan", new URL(lp.url()).pathname === `/s/${id}`);
+  await lost.close();
   await srv.stop();
+
+  // ---------------------------------------------------------------- plan 010: the plan's name, and decision records
+  // The plan file is named after its title. The plan proposes two decision records: one is kept
+  // (from the keyboard) and is written into the project; the other isn't needed. Nothing is written before a keep.
+  const rsrv = await server({ FAKE_RECORDS: "two" });
+  for (const [tag, viewport, extra] of [["desktop", { width: 1280, height: 900 }, {}], ["390px", { width: 390, height: 844 }, { hasTouch: true, isMobile: true }]]) {
+    const rctx = await browser.newContext({ viewport, ...extra });
+    const rp = await rctx.newPage();
+    const rid = await plate(rp, rsrv.url);
+    const plans = readdirSync(path.join(rsrv.home, "docs", "plans"));
+    const n = tag === "desktop" ? "0001" : "0002";
+    check(`${tag}: the plan file is named after the plan’s title, numbered in its folder`, plans.includes(`${n}-a-shared-shopping-list.md`) && !plans.some((f) => f.startsWith("grillado-plan-")), plans.join(","));
+    if (tag === "desktop") check("plan list gives the file", rsrv.json("plan", "list").plans.find((x) => x.id === rid).file === path.join(rsrv.home, "docs", "plans", `${n}-a-shared-shopping-list.md`));
+    const dtab = rp.getByRole("tab", { name: /^Decisions/ });
+    check(`${tag}: the Decisions tab says two records wait`, (await dtab.innerText()).replace(/\s+/g, " ").includes("2 to review"), await dtab.innerText());
+    await dtab.click();
+    const recs = rp.getByTestId("record");
+    await recs.first().waitFor();
+    const adr = path.join(rsrv.home, "docs", "adr");
+    const before = (() => { try { return readdirSync(adr); } catch { return []; } })();
+    check(`${tag}: two proposed records, each with its text and the answer it rests on; nothing written yet`, (await recs.count()) === 2 && /Keep the list on the device first/.test(await recs.first().innerText()) && /From your answers on: Ship a narrow first version\?/.test(await recs.first().innerText()) && before.length === (tag === "desktop" ? 0 : 1), `${await recs.first().innerText()} | ${before.join(",")}`);
+    check(`${tag}: the section fits the screen`, await noScroll(rp));
+    await axe(rp, `${tag} decision records, proposed`);
+    await shot(rp, `records-${tag}`);
+    const keep = recs.first().getByTestId("record-keep");
+    await keep.focus();
+    await rp.keyboard.press("Enter");
+    await recs.first().getByText("Saved as").waitFor({ timeout: 8000 });
+    const file = `${tag === "desktop" ? "0001" : "0002"}-keep-the-list-on-the-device-first.md`;
+    check(`${tag}: Keep, from the keyboard, saves it as the next numbered file and says where`, (await recs.first().innerText()).includes(`docs/adr/${file}`) && existsSync(path.join(adr, file)), await recs.first().innerText());
+    const text = readFileSync(path.join(adr, file), "utf8");
+    check(`${tag}: the file is a title, the reason and a link to the plan`, text.startsWith("# Keep the list on the device first\n\nThe list has to work with no signal") && text.trimEnd().endsWith(`(../plans/${n}-a-shared-shopping-list.md).`), text);
+    await recs.nth(1).getByTestId("record-dismiss").click();
+    await until(async () => (await recs.count()) === 1, "record dismissed", 8000);
+    check(`${tag}: Not needed drops the other one and writes nothing`, readdirSync(adr).length === (tag === "desktop" ? 1 : 2) && !(await dtab.innerText()).includes("to review"), readdirSync(adr).join(","));
+    if (tag === "desktop") check("plan get lists the kept record with its file", JSON.stringify(rsrv.json("plan", "get", rid).records) === JSON.stringify([{ title: "Keep the list on the device first", file: path.join(adr, file) }]));
+    await axe(rp, `${tag} decision records, one kept`);
+    await rctx.close();
+  }
+  await rsrv.stop();
 } catch (err) {
   failures++;
   console.log(`FAIL  ${err?.stack ?? err}`);

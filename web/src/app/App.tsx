@@ -144,10 +144,11 @@ export function App() {
         <Header onQuit={quit} theme={theme} onTheme={toggleTheme} />
         <main className="solo">
           <div className="col">
-            <h1>This window isn’t connected</h1>
+            <h1>{COPY.lockedTitle}</h1>
             <p className="lede" role="alert">
-              Open the link printed in your terminal to use this Grillado window.
+              {COPY.lockedBody}
             </p>
+            <CopyButton kind="well" text={COPY.lockedCommand} label={fmt(COPY.lockedCopy, { command: COPY.lockedCommand })} />
           </div>
         </main>
       </div>
@@ -231,7 +232,7 @@ export function App() {
       <Header
         step={session && !picking ? stepOf(session) : undefined}
         title={session ? session.idea.split("\n")[0] : undefined}
-        afterTitle={session && !picking ? <ProjectSources context={session.projectContext} reads={session.codeRead && session.readRoot ? { name: session.readRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? session.readRoot, root: session.readRoot } : undefined} /> : undefined}
+        afterTitle={session && !picking ? <ProjectSources context={session.projectContext} reads={session.codeRead && session.readRoot ? { name: session.readName ?? session.readRoot.split(/[\\/]/).filter(Boolean).at(-1) ?? session.readRoot, root: session.readRoot } : undefined} /> : undefined}
         // v1.2: no agent in the header before a session; the composer shows it.
         provider={showAgent && session && ready.length ? provider : undefined}
         onSwitch={onSwitch}

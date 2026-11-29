@@ -91,7 +91,10 @@ async function server(extra = {}) {
   };
 }
 async function axe(pg, name) {
-  const r = await new AxeBuilder({ page: pg }).analyze();
+  // Legacy mode: the scan runs from the page and doesn't wait on each frame. The mocks' frames are
+  // sandboxed with scripts off, and with Compare open (six of them) the per-frame scan never returns.
+  // The page is scanned in full, the frames' own titles included; a mock's inside is the agent's, not the app's.
+  const r = await new AxeBuilder({ page: pg }).setLegacyMode(true).analyze();
   check(`axe: ${name}`, r.violations.length === 0, r.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.html?.slice(0, 160) ?? ""}`).join("; "));
 }
 const noScroll = (pg) => pg.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".scroll, .solo")].every((e) => e.scrollWidth <= e.clientWidth + 1));

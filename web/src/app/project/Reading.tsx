@@ -13,7 +13,7 @@ const QUIET = 20;
 /** The screen-reader summary is said at most this often. */
 const ANNOUNCE_EVERY_MS = 10_000;
 
-export const projectName = (s: SessionView) => s.readRoot?.split(/[\\/]/).filter(Boolean).at(-1) ?? "your project";
+export const projectName = (s: SessionView) => s.readName ?? s.readRoot?.split(/[\\/]/).filter(Boolean).at(-1) ?? "your project";
 
 const countText = (n: number) => (n === 1 ? COPY.readingCountOne : fmt(COPY.readingCount, { n }));
 

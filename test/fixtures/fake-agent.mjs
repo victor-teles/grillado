@@ -10,11 +10,12 @@
 // paths Grillado must drop (outside the project, sensitive, missing); FAKE_READ_FINDING overrides the good finding's fact.
 // FAKE_READ_TRAIL (plan 003): Claude's stream-json prints these tool calls first, comma-separated Tool:target (Read:package.json,
 // Grep:autosave, Glob:**/*), FAKE_READ_TRAIL_MS apart; Read targets are made absolute like Claude's.
-// Option previews: FAKE_PREVIEWS (ui | code | diagram: the "platform" question's options carry previews; big-once: the first reply's
+// Option previews: FAKE_PREVIEWS (ui | code | diagram | demo: the "platform" question's options carry previews, demo's each a different mock; big-once: the first reply's
 // are over the limit; partial: one option's never fits; evil: ui previews with a script and requests to FAKE_PREVIEW_EVIL_URL),
 // FAKE_ANOTHER (fail | dup: "Show me another" never works), FAKE_ANOTHER_DELAY_MS.
 // FAKE_PLAN_OPEN (open lines the plan writer lists by itself, "|"-separated), FAKE_PLAN_SCOPE (the plan's Out of scope lines, "|"-separated).
 // FAKE_STEPS (none | none-once | bare-once): the plan's build steps (plan-to-build loop).
+// FAKE_RECORDS (two | bad): the plan proposes decision records (plan 010); bad: one usable record among broken ones.
 // FAKE_IMPORT (fail | fail-once), FAKE_IMPORT_DELAY_MS, FAKE_SPLIT (fail | many), FAKE_SPLIT_DELAY_MS, FAKE_SPLIT_LOG (a file that gets one line per split run), FAKE_GROUP (empty | missing | dup | invent).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -140,7 +141,17 @@ function uiPreview(label, evil) {
 }
 const codePreview = (label, id) => ({ kind: "code", lang: "ts", source: `// ${label}\nconst list = createList({ target: "${id}" });\nlist.add("Milk");\nawait list.save(); // returns once it is stored` });
 const diagramPreview = (label) => ({ kind: "diagram", lang: "", source: `flowchart LR\n  accTitle: ${label} flow\n  accDescr: How a new item is saved with ${label}.\n  A["New item"] --> B["${label}"]\n  B --> C["Saved"]` });
+// FAKE_PREVIEWS=demo: three mocks that differ the way real options do, for the README's screenshots (scripts/readme-shots.mjs).
+const DEMO_CSS = `<style>body{margin:0;padding:16px;font:14px/1.4 system-ui,sans-serif;background:#fff;color:#111}h1{font-size:15px;margin:0 0 10px}.row{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #ddd}.box{width:14px;height:14px;border:1.5px solid #888;border-radius:4px}.done{color:#888;text-decoration:line-through}.cols{display:grid;grid-template-columns:110px 1fr;gap:16px}.side div{padding:5px 8px;border-radius:6px}.side .on{background:#eee}.phone{width:190px;margin:0 auto;padding:14px 12px;border:2px solid #999;border-radius:22px}.fab{width:36px;height:36px;margin:10px 0 0 auto;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font-size:20px}pre{margin:0;font:12px/1.7 ui-monospace,monospace}.dim{color:#888}@media (prefers-color-scheme:dark){body{background:#161616;color:#eee}.row{border-color:#333}.side .on{background:#2a2a2a}.fab{background:#eee;color:#111}}</style>`;
+const DEMO_ROWS = `<div class="row"><span class="box"></span>Milk</div><div class="row"><span class="box"></span>Bread</div><div class="row done"><span class="box"></span>Coffee</div>`;
+const DEMO_UI = {
+  web: `<div class="cols"><div class="side"><div class="on">Groceries</div><div>Hardware</div><div>Pharmacy</div></div><div><h1>Groceries</h1>${DEMO_ROWS}</div></div>`,
+  mobile: `<div class="phone"><h1>Groceries</h1>${DEMO_ROWS}<div class="fab">+</div></div>`,
+  cli: `<pre><span class="dim">$</span> list add milk bread\nAdded 2 items to Groceries\n<span class="dim">$</span> list\n[ ] Milk\n[ ] Bread\n[x] Coffee\n<span class="dim">$</span> list done bread</pre>`,
+};
+const demoPreview = (label, id) => (DEMO_UI[id] ? { kind: "ui", lang: "", source: `${DEMO_CSS}${DEMO_UI[id]}` } : uiPreview(label, false));
 function previewFor(kind, label, id) {
+  if (kind === "demo") return demoPreview(label, id);
   if (kind === "code") return codePreview(label, id);
   if (kind === "diagram") return diagramPreview(label);
   return uiPreview(label, kind === "evil");
@@ -285,6 +296,16 @@ function planSteps(ds) {
   return steps.length ? steps : [{ title: "Build the first version", done: bare ? "" : "It runs end to end." }];
 }
 
+/** FAKE_RECORDS: the decision records the plan proposes. Absent: the reply has no "records" at all, like an older agent. */
+function planRecords(ds) {
+  const m = process.env.FAKE_RECORDS;
+  if (!m) return {};
+  const first = ds[0]?.key ?? "scope";
+  const good = { title: "Keep the list on the device first", text: "The list has to work with no signal in a shop, so it is stored on the device and synced later. A hosted database was the alternative and was left for a later version.", decisions: [first] };
+  if (m === "bad") return { records: [{ title: "", text: "No title" }, "not a record", good, { title: "No text" }] };
+  return { records: [good, { title: "Web app before a phone app", text: "One web app reaches every phone on day one. A native app was weighed and put off until sharing is proven.", decisions: ds.slice(1, 2).map((d) => d.key) }] };
+}
+
 function planReply() {
   // FAKE_PLAN_OMIT: the text leaves these decisions out, so they read "Not in the plan text yet" (#104).
   const omit = new Set((process.env.FAKE_PLAN_OMIT ?? "").split(",").filter(Boolean));
@@ -302,6 +323,7 @@ function planReply() {
     decisions: ds.map((d) => ({ round: d.round, questionId: d.key, statement: `Decided: ${d.answer}.` })),
     openDecisions: [...(state.openDecisions ?? []), ...ownOpen],
     steps: planSteps(ds),
+    ...planRecords(ds),
     ...(grounded ? { touches: [{ path: "package.json", why: "Add the new script" }, { path: "src/nope.ts", why: "Not there" }, { path: ".env", why: "A secret" }] } : {}),
   };
 }

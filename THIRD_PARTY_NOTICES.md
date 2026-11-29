@@ -4,7 +4,11 @@
 
 Grillado's interview and plan-writing instructions (`src/core/prompts.ts`) are adapted from
 the `grilling`, `grill-me` and `to-spec` skills in https://github.com/mattpocock/skills
-(commit 5beb35b040e3de97e54fa9e386d7e42d15c295c2), used under the MIT License:
+(commit 5beb35b040e3de97e54fa9e386d7e42d15c295c2). The parts about a project's glossary and
+decision records (which files to read first, when a decision deserves a record, a record's
+shape and its `docs/adr/NNNN-slug.md` name) are adapted from that repository's
+`domain-modeling` and `grill-with-docs` skills as they were on 2026-11-28. All are used under
+the MIT License:
 
 ```
 MIT License

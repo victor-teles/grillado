@@ -20,8 +20,10 @@ import {
   agentQuestionOtherKey,
 } from "@/components/ui/uai/agent-question";
 import { COPY, fmt } from "../copy";
+import { CopyButton, selectText } from "../CopyButton";
 import { ICheck, IDown, IEdit, IPlus, IUndo, IX } from "../icons";
 import type { BuildAsk, BuildState, BuildStep, SessionView } from "../types";
+import { type BuildRequestInput, awaitsAgent, buildRequest } from "./request";
 
 type Act = (action: string, body?: unknown) => Promise<void>;
 
@@ -179,7 +181,46 @@ function StepForm({ title, done, onSave, onCancel, save }: { title: string; done
   );
 }
 
-export function BuildTab({ session, act }: { session: SessionView; act: Act }) {
+/** Plan 009: what to paste into the coding agent, until it reports its first step or question. */
+function StartRequest({ text }: { text: string }) {
+  const [live, setLive] = useState("");
+  const [failed, setFailed] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  return (
+    <section className="bstart" aria-label={COPY.buildStartLead} data-testid="build-start">
+      <p className="sl">{COPY.buildStartLead}</p>
+      <div className="rq">
+        <span ref={ref} data-testid="build-request">
+          {text}
+        </span>
+        <CopyButton
+          kind="icon"
+          text={text}
+          label={COPY.buildCopy}
+          onCopied={() => {
+            setFailed(false);
+            setLive(COPY.buildCopied);
+          }}
+          onFailed={() => {
+            setLive("");
+            setFailed(true);
+            selectText(ref.current);
+          }}
+        />
+      </div>
+      {failed ? (
+        <p className="err" role="status">
+          {COPY.buildCopyFailed}
+        </p>
+      ) : null}
+      <span className="sr-only" role="status" aria-live="polite">
+        {live}
+      </span>
+    </section>
+  );
+}
+
+export function BuildTab({ session, act, request }: { session: SessionView; act: Act; request?: Omit<BuildRequestInput, "id"> }) {
   const b: BuildState = session.build ?? { rev: 1, seq: 0, steps: [], asks: [], log: [] };
   const [editing, setEditing] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -219,6 +260,7 @@ export function BuildTab({ session, act }: { session: SessionView; act: Act }) {
         </p>
       </header>
       <p className="sub">{b.steps.length ? COPY.buildHint : COPY.buildNone}</p>
+      {request && awaitsAgent(b) ? <StartRequest text={buildRequest({ id: session.id, ...request })} /> : null}
       {error ? (
         <p className="err" role="alert">
           {error}

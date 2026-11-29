@@ -20,7 +20,7 @@ export function SessionScreen({ session, app, act, onSwitch, onNewPlan }: { sess
   switch (session.status) {
     case "asking":
       // A changed decision is being re-asked: the plan stays up, read-only and marked (Q2).
-      if (session.plan?.waiting?.length) return <PlanView session={session} act={act} agentName={agentName(app, session)} agentNameOf={(id) => app.providers.find((p) => p.id === id)?.displayName ?? id} mcp={app.mcp} banner={banner} />;
+      if (session.plan?.waiting?.length) return <PlanView session={session} act={act} agentName={agentName(app, session)} agentNameOf={(id) => app.providers.find((p) => p.id === id)?.displayName ?? id} mcp={app.mcp} cli={app.cli} banner={banner} />;
       return session.rounds.length === 0 ? <FiringUp session={session} act={act} banner={banner} /> : <WaitingView session={session} act={act} banner={banner} />;
     case "answering":
       return <RoundView session={session} act={act} banner={banner} />;
@@ -29,7 +29,7 @@ export function SessionScreen({ session, app, act, onSwitch, onNewPlan }: { sess
     case "synthesizing":
       return <Plating session={session} act={act} banner={banner} />;
     case "plated":
-      return <PlanView session={session} act={act} agentName={agentName(app, session)} agentNameOf={(id) => app.providers.find((p) => p.id === id)?.displayName ?? id} mcp={app.mcp} onNewPlan={onNewPlan} />;
+      return <PlanView session={session} act={act} agentName={agentName(app, session)} agentNameOf={(id) => app.providers.find((p) => p.id === id)?.displayName ?? id} mcp={app.mcp} cli={app.cli} onNewPlan={onNewPlan} />;
     default:
       return null;
   }

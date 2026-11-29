@@ -197,6 +197,21 @@ describe("found in this project: scan", () => {
 });
 
 describe("found in this project: only this project's plans", () => {
+  // Plan 010: a plan's file is named after its title, so it is told from other plan files by its path.
+  test("a plan that's still here isn't offered for import under its new name; the same file from someone else is", async () => {
+    const w = world();
+    const text = (title: string) => readFileSync(path.join(FIX, "repo", "docs", "plans", "billing.md"), "utf8").replace("Billing v2", title);
+    const s = createSession({ idea: "Mine", provider: "claude" });
+    w.store.create(s, w.root);
+    w.store.namePlan(s, "My own plan");
+    w.store.writePlan(s.id, text("My own plan"));
+    expect(path.relative(w.root, s.planFile!)).toBe(path.join("docs", "plans", "0001-my-own-plan.md"));
+    writeFileSync(path.join(w.root, "docs", "plans", "0002-a-teammates-plan.md"), text("A teammate's plan"));
+    const files = (await w.svc().scan()).rows.map((r) => r.relPath);
+    expect(files).toContain("docs/plans/0002-a-teammates-plan.md");
+    expect(files).not.toContain("docs/plans/0001-my-own-plan.md");
+  });
+
   test("test data and other people's code are never plans, even when git tracks them", async () => {
     const w = world();
     const put = (rel: string) => {

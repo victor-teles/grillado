@@ -1596,6 +1596,27 @@ button.fchip[aria-expanded=true]{background:color-mix(in oklab,var(--foreground)
 .btab-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .btab-h h1{margin:0;font-size:var(--t-h);line-height:24px;font-weight:600}
 .btab .err{margin:0;font-size:var(--t-meta);color:var(--destructive-ink)}
+/* Plan 010: decision records proposed with the plan (the Decisions tab). Cards on --sel, like a decision block.
+   Under .doc, whose own h3, p and ul rules are for the plan's text. */
+.doc .rec-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.doc .rec{display:grid;gap:6px;padding:12px 16px;border-radius:12px;background:var(--sel)}
+.doc .rec-t{margin:0;font-size:var(--t-body);line-height:20px;font-weight:600;color:var(--foreground)}
+.doc .rec-x{margin:0;font-size:var(--t-body);line-height:20px}
+.doc .rec-m{margin:0;font-size:var(--t-meta);line-height:16px;color:var(--muted-foreground)}
+.rec-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.doc .rec-saved{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--t-meta);line-height:16px;color:var(--muted-foreground);min-width:0}
+.rec-saved>svg{flex:none;color:var(--success-ink)}
+.rec-saved code{font:400 var(--t-meta)/16px var(--mono);color:var(--foreground);overflow-wrap:anywhere}
+.doc .rec .err{margin:0;font-size:var(--t-meta);line-height:16px;color:var(--destructive-ink)}
+@media (max-width:767px){.rec-acts .btn{height:44px;padding:0 14px}}
+/* Plan 009: the request to paste into the coding agent; the well and its copy button are "Use in your editor"'s. */
+.bstart{display:grid;gap:6px;margin-top:4px}
+.bstart .sl{margin:0;color:var(--muted-foreground);font-size:var(--t-meta);line-height:16px}
+.bstart .rq{display:flex;align-items:flex-start;gap:8px;border-radius:10px;background:var(--well);padding:4px 4px 4px 12px;font-size:var(--t-body);line-height:20px}
+.bstart .rq>span{flex:1;min-width:0;padding:6px 0;overflow-wrap:anywhere}
+.bstart .rq .icon-btn{flex:none;width:28px;height:28px}
+.bstart .err{color:var(--foreground)}
+@media (max-width:767px){.bstart .rq .icon-btn{width:44px;height:44px}}
 .bsteps{display:grid;gap:2px;margin:6px 0 0;padding:0;list-style:none}
 .bstep{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 8px 10px 10px;border-radius:12px;transition:background-color var(--d-quick) var(--ease-out)}
 .bstep:focus-within{background:var(--sel)}

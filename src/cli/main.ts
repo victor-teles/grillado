@@ -2,10 +2,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAdapters } from "../core/providers/adapters.ts";
 import { HELP, UsageError, parseArgs } from "./args.ts";
-import { appLine, mcpLaunch } from "./launch.ts";
+import { appLine, cliLine, mcpLaunch } from "./launch.ts";
 import { runMcp } from "./mcp.ts";
 import { runPlan } from "./plan-command.ts";
 import { runBuild } from "./build-command.ts";
+import { runOpen } from "./open-command.ts";
 import { runSkills } from "./skills-command.ts";
 import { canOpenBrowser, openBrowser } from "./open.ts";
 import { FoundService } from "./found.ts";
@@ -29,7 +30,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     process.exit(1);
   }
   // Plan 004: the commands coding agents run from a shell.
-  if (argv[0] === "skills" || argv[0] === "plan" || argv[0] === "build") {
+  if (argv[0] === "skills" || argv[0] === "plan" || argv[0] === "build" || argv[0] === "open") {
     const cliFile = fileURLToPath(import.meta.url);
     const io = {
       version: VERSION,
@@ -44,7 +45,9 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
           ? runSkills(argv.slice(1), VERSION, (s) => process.stdout.write(s))
           : argv[0] === "build"
             ? await runBuild(argv.slice(1), io)
-            : await runPlan(argv.slice(1), io);
+            : argv[0] === "open"
+              ? await runOpen(argv.slice(1), io)
+              : await runPlan(argv.slice(1), io);
       process.exitCode = code;
     } catch (err) {
       if (!(err instanceof UsageError)) throw err;
@@ -87,6 +90,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     timeoutMs: process.env.GRILLADO_TIMEOUT_MS ? Number(process.env.GRILLADO_TIMEOUT_MS) : undefined,
     onQuit: () => void shutdown("quit"),
     mcpLaunch: mcpLaunch(fileURLToPath(import.meta.url), store.dir),
+    cliLine: cliLine(fileURLToPath(import.meta.url)),
     launchDir: process.cwd(),
     // Tests point Linear at a local fake; only a loopback URL is taken, so the key can't be sent anywhere else.
     issues: /^http:\/\/127\.0\.0\.1:\d+\/[\w/-]*$/.test(process.env.GRILLADO_LINEAR_URL ?? "") ? { linear: { url: process.env.GRILLADO_LINEAR_URL } } : undefined,

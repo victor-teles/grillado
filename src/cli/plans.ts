@@ -40,7 +40,15 @@ export function summary(s: Session) {
     // Friction 26: the export shows in list_plans, as it does in get_plan.
     issues: issuesOf(s),
     uri: URI + s.id,
+    // Plan 010: the plan's file, named after its title, so a coding agent can tell which file is which plan.
+    ...(s.plan?.path ? { file: s.plan.path } : {}),
   };
+}
+
+/** Plan 010: the decision records the user kept from this plan, with where each was written. */
+export function recordsOf(s: Session) {
+  const kept = (s.records ?? []).filter((r) => r.state === "written" && r.file);
+  return kept.length ? kept.map((r) => ({ title: r.title, file: r.file! })) : undefined;
 }
 
 /** `md`: the plan text the reader sees (plan.md on disk); the open list is derived from it (PR46 r3 M2). */
@@ -114,7 +122,8 @@ export function getPlan(store: Store, id: string) {
       x.build ??= emptyBuild();
       x.build.seen = snapshot(x.build, { markdown: store.readPlan(id) ?? x.plan?.markdown ?? "", decisions: Object.values(x.decisions) });
     });
-  return { ...summary(s), markdown: isDraft(s) ? text : withBuildAppendix(text, s.build), decisions: d.decisions, open: d.open, issues: issuesOf(s), ...(build ? { build } : {}) };
+  const records = recordsOf(s);
+  return { ...summary(s), markdown: isDraft(s) ? text : withBuildAppendix(text, s.build), decisions: d.decisions, open: d.open, issues: issuesOf(s), ...(build ? { build } : {}), ...(records ? { records } : {}) };
 }
 
 /**
@@ -134,6 +143,12 @@ export function agentFor(id: string | undefined): ProviderId | undefined {
 export function getDecisions(store: Store, id: string) {
   const s = loadPlan(store, id);
   return decisionsOf(s, markdownOf(store, s));
+}
+
+/** The running web app's own link (it carries the per-run token), or null when no app is running. */
+export function appUrl(store: Store): string | null {
+  const info = store.readServerInfo();
+  return info ? `http://127.0.0.1:${info.port}/?t=${info.token}` : null;
 }
 
 /** The running web app's link to a session, or null when no app is running. */

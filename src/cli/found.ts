@@ -387,13 +387,15 @@ export class FoundService {
 
     // 1. In-repo plan files (the known plan folders first: they're read even when gitignored).
     const seenFiles = new Set<string>();
+    // Plan 010: a plan's file is named after its title, so a plan that's still here is told by its path.
+    const ownPlans = this.o.store.planFiles();
     const planFile = async (rel: string) => {
       const file = path.join(project.root, rel);
       if (seenFiles.has(file) || out()) return;
       seenFiles.add(file);
       stats.paths++;
       const id = exportedPlanId(rel);
-      if (id && this.o.store.load(id)) return; // a Grillado export of a plan that's still here: it's in Recent already
+      if ((id && this.o.store.load(id)) || ownPlans.has(file)) return; // a Grillado export of a plan that's still here: it's in Recent already
       if (!isPlanCandidate(rel) || vendored(rel)) return;
       await take(file, this.budget.planBytes, { parse: (text) => parsePlanFile(rel, text) });
     };

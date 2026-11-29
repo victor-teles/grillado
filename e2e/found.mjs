@@ -568,7 +568,8 @@ try {
     await axe(pg, `${theme} desktop: Home after import`);
 
     // ---------------------------------------------------------------- §4 free text through the fake agent
-    w.setCtl({ FAKE_IMPORT_DELAY_MS: "2500" });
+    // Long enough that the first import is still running after the shot and the scan below, on a busy machine too: Stop needs a run to stop.
+    w.setCtl({ FAKE_IMPORT_DELAY_MS: "6000" });
     await expand(pg);
     const fa = rowOf(pg, FREE_A);
     const fb = rowOf(pg, FREE_B);

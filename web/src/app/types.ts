@@ -155,6 +155,8 @@ export interface AppState {
   found?: FoundView;
   /** How an editor starts `grillado mcp`; always sent. */
   mcp: McpLaunch;
+  /** How a shell runs this build's commands ("npx -y grillado", or a checkout's node and cli.js); always sent. */
+  cli: string;
   /** The launch folder's project and whether its code can be read (plan 002); null outside a project. */
   project?: ProjectView | null;
 }
@@ -249,6 +251,17 @@ export interface TreeState {
   counts: { settled: number; open: number };
   heat: HeatLevel;
 }
+/** Plan 010: a decision record the plan run proposed, and what the user did with it. */
+export interface DecisionRecord {
+  key: string;
+  title: string;
+  text: string;
+  decisions: string[];
+  state: "proposed" | "written" | "dismissed";
+  /** Where it was written, once kept. */
+  file?: string;
+}
+
 export interface SessionView {
   id: string;
   /** Snapshot order from the server: a higher one is newer. */
@@ -263,6 +276,8 @@ export interface SessionView {
   /** Plan 002: the agent reads the project for rounds and the plan; `readRoot` is where. */
   codeRead?: boolean;
   readRoot?: string;
+  /** The read project's name as Home shows it (a linked worktree is named after its repository). */
+  readName?: string;
   findings?: Finding[];
   /** Plan 003: findings the user said were wrong; `round` is where it was made (undo until it's sent). */
   corrections?: { finding: string; text: string; round: number; at: string }[];
@@ -319,6 +334,10 @@ export interface SessionView {
   anotherRun?: AnotherRun;
   /** Plan-to-build loop: the build steps, the coding agent's progress on them, and its asks. */
   build?: BuildState;
+  /** Plan 010: the decision records proposed with the plan. */
+  records?: DecisionRecord[];
+  /** The project the session was started in (an absolute folder), when it has one. */
+  project?: string;
   adding?: boolean;
   progress?: string;
   /** The activity log (item 6): the latest entries, newest first. */
