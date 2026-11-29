@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
+import { quiet } from "./wait.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WORK = mkdtempSync(path.join(os.tmpdir(), "grillado-tm-"));
@@ -480,7 +481,11 @@ try {
     const mmore = msheet.locator(`#th-${MA}`).getByRole("button", { name: "More actions for comment on “Problem”" });
     const mb = await mmore.evaluate((b) => ({ w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height), pop: b.getAttribute("aria-haspopup") }));
     check(`${theme} phone: ⋯ is a 44px target`, mb.w === 44 && mb.h === 44, JSON.stringify(mb));
-    // The threads and their buttons as they are, before the action sheet dims them.
+    // The threads and their buttons as they are, before the action sheet dims them. Wait for both
+    // replies to finish: the second Apply appearing turns the first one from primary to muted, and
+    // a scan taken during that change reads the first one at a mid-transition colour.
+    await mp.waitForFunction(() => document.querySelectorAll(".csheet .th .apply").length >= 2 && !document.querySelector(".csheet .th .msg .who .stop"), null, { timeout: 15000 });
+    await quiet(mp);
     await axe(mp, `${theme} phone: comments sheet`);
     await mmore.click();
     const act = mp.getByRole("dialog", { name: "Comment on “Problem”" });
